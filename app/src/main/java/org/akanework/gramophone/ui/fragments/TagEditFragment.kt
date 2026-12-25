@@ -105,7 +105,7 @@ class TagEditFragment : BaseFragment(false) {
                     context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                 }.getOrNull()
                 withContext(Dispatchers.Main) {
-                    if (bytes.isNullOrEmpty()) {
+                    if (bytes == null || bytes.isEmpty()) {
                         toast(R.string.tag_cover_load_failed)
                     } else {
                         pendingPicture = bytes
