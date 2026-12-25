@@ -51,6 +51,7 @@ import org.akanework.gramophone.ui.fragments.ArtistSubFragment
 import org.akanework.gramophone.ui.fragments.DetailDialogFragment
 import org.akanework.gramophone.ui.fragments.GeneralSubFragment
 import org.akanework.gramophone.ui.fragments.SearchFragment
+import org.akanework.gramophone.ui.fragments.TagEditFragment
 import uk.akane.libphonograph.items.addDate
 import uk.akane.libphonograph.items.albumId
 import uk.akane.libphonograph.items.artistId
@@ -276,6 +277,13 @@ class SongAdapter(
 
                 R.id.details -> {
                     mainActivity.startFragment(DetailDialogFragment()) {
+                        putString("Id", item.mediaId)
+                    }
+                    true
+                }
+
+                R.id.edit_tags -> {
+                    mainActivity.startFragment(TagEditFragment()) {
                         putString("Id", item.mediaId)
                     }
                     true

@@ -327,6 +327,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
     implementation("androidx.mediarouter:mediarouter:1.8.1")
     implementation("io.github.nift4.mediastorecompat:mediastorecompat:1.0.0-alpha33")
+    // Mod: TagLib binding for writing tags / cover art / lyrics into audio files
+    implementation("io.github.kyant0:taglib:1.0.6")
     val media3Version = "1.10.1"
     implementation("androidx.media3:media3-common-ktx:$media3Version")
     implementation("androidx.media3:media3-exoplayer:$media3Version")

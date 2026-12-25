@@ -1309,4 +1309,30 @@ supporting local search. This string is displayed in the search bar when using G
     <string name="loading_playlists">Loading playlists...</string>
     <!-- Option to enable reordering mode for items in a list -->
     <string name="edit_mode">Enter edit mode</string>
+    <!-- Tag editor (mod) -->
+    <string name="edit_tags">Edit tags</string>
+    <string name="tag_composer">Composer</string>
+    <string name="tag_pick_cover">Change cover art</string>
+    <string name="tag_remove_cover">Remove cover art</string>
+    <string name="tag_search_online">Search online</string>
+    <string name="tag_searching">Searching…</string>
+    <string name="tag_no_candidates">No candidates found</string>
+    <string name="tag_candidate_applied">Applied. Tap Save to write it into the file</string>
+    <string name="tag_cover_load_failed">Failed to load cover art</string>
+    <string name="tag_embed_lyrics">Embed lyrics into tag</string>
+    <string name="tag_lyrics_embedded">Lyrics are already embedded in this file</string>
+    <string name="tag_lyrics_sidecar">Lyrics file found: %s</string>
+    <string name="tag_lyrics_none">No lyrics file or embedded lyrics</string>
+    <string name="tag_lyrics_pending">Lyrics ready to embed (written on save)</string>
+    <string name="tag_lyrics_not_found_fetch">No lyrics found next to the song. Fetch them online and embed them?</string>
+    <string name="tag_fetch_and_embed">Fetch and embed</string>
+    <string name="tag_fetching_lyrics">Fetching lyrics…</string>
+    <string name="tag_lyrics_fetch_failed">Could not find lyrics online</string>
+    <string name="tag_save">Save</string>
+    <string name="tag_saved">Tags written to file</string>
+    <string name="tag_save_failed">Failed to write tags: %s</string>
+    <string name="tag_no_changes">No changes</string>
+    <string name="tag_read_failed">Could not read tags from this file</string>
+    <string name="tag_write_denied">Write permission was denied</string>
+    <string name="tag_playing_warning">This song is currently playing. Rewriting the file may interrupt playback. Continue?</string>
 </resources>

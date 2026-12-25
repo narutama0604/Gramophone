@@ -517,6 +517,32 @@
     <string name="loading_playlists">プレイリストを読み込み中...</string>
     <string name="edit_mode">編集モードにする</string>
     <string name="discard_changes_title">変更を破棄しますか？</string>
+    <!-- タグ編集 (魔改造) -->
+    <string name="edit_tags">タグ編集</string>
+    <string name="tag_composer">作曲者</string>
+    <string name="tag_pick_cover">ジャケットを変更</string>
+    <string name="tag_remove_cover">ジャケットを削除</string>
+    <string name="tag_search_online">オンラインで検索</string>
+    <string name="tag_searching">検索中…</string>
+    <string name="tag_no_candidates">候補が見つかりませんでした</string>
+    <string name="tag_candidate_applied">フォームに反映しました。保存でファイルに書き込みます</string>
+    <string name="tag_cover_load_failed">ジャケット画像を読み込めませんでした</string>
+    <string name="tag_embed_lyrics">歌詞をタグに埋め込む</string>
+    <string name="tag_lyrics_embedded">このファイルには歌詞が埋め込まれています</string>
+    <string name="tag_lyrics_sidecar">歌詞ファイルがあります: %s</string>
+    <string name="tag_lyrics_none">歌詞ファイルも埋め込み歌詞もありません</string>
+    <string name="tag_lyrics_pending">埋め込む歌詞を読み込みました (保存で書き込みます)</string>
+    <string name="tag_lyrics_not_found_fetch">曲の隣に歌詞が見つかりません。オンラインで取得して埋め込みますか？</string>
+    <string name="tag_fetch_and_embed">取得して埋め込む</string>
+    <string name="tag_fetching_lyrics">歌詞を取得中…</string>
+    <string name="tag_lyrics_fetch_failed">オンラインで歌詞が見つかりませんでした</string>
+    <string name="tag_save">保存</string>
+    <string name="tag_saved">タグをファイルに書き込みました</string>
+    <string name="tag_save_failed">タグの書き込みに失敗しました: %s</string>
+    <string name="tag_no_changes">変更はありません</string>
+    <string name="tag_read_failed">このファイルのタグを読み取れませんでした</string>
+    <string name="tag_write_denied">書き込み許可が拒否されました</string>
+    <string name="tag_playing_warning">この曲は再生中です。ファイルを書き換えると再生が途切れる場合があります。続けますか？</string>
     <string name="mq_unpin_queue">キューのピン留めを解除</string>
     <string name="mq_pin_queue">キューをピン留め</string>
 </resources>

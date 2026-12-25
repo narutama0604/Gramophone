@@ -105,6 +105,11 @@ class DetailDialogFragment : BaseFragment(false) {
         mimeTypeTextView.text = mediaItem.localConfiguration?.mimeType ?: "(null)"
         pathTextView.text = mediaItem.getFile()?.path
             ?: mediaItem.requestMetadata.mediaUri?.toString() ?: "(null)"
+        rootView.findViewById<View>(R.id.button_edit_tags).setOnClickListener {
+            mainActivity.startFragment(TagEditFragment()) {
+                putString("Id", mediaItem.mediaId)
+            }
+        }
         val context = requireContext().applicationContext
         CoroutineScope(Dispatchers.IO).launch {
             val bitrate = mediaItem.getBitrate(context) // disk access

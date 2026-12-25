@@ -23,6 +23,9 @@
         android:id="@+id/details"
         android:title="@string/details" />
     <item
+        android:id="@+id/edit_tags"
+        android:title="@string/edit_tags" />
+    <item
         android:id="@+id/delete"
         android:title="@string/delete" />
     <item
