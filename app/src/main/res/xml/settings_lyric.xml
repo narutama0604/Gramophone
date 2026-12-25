@@ -19,6 +19,15 @@
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <SwitchPreferenceCompat
+        android:defaultValue="true"
+        android:key="online_lyrics"
+        android:layout="@layout/preference_switch"
+        android:summary="@string/settings_online_lyrics_summary"
+        android:title="@string/settings_online_lyrics"
+        android:widgetLayout="@layout/preference_switch_widget"
+        app:iconSpaceReserved="false" />
+
+    <SwitchPreferenceCompat
         android:defaultValue="false"
         android:key="lyric_bold"
         android:layout="@layout/preference_switch"

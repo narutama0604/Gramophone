@@ -261,6 +261,10 @@
     <string name="settings_lyrics_configuration">Lyrics configuration</string>
     <!-- Settings subcategory in player UI settings about the lyrics feature. Subtext -->
     <string name="settings_lyrics_configuration_summary">Configure lyrics appearance</string>
+    <!-- Toggle in lyrics settings to fetch lyrics online when a song has none (mod). Title -->
+    <string name="settings_online_lyrics">Fetch lyrics online</string>
+    <!-- Toggle in lyrics settings to fetch lyrics online when a song has none (mod). Subtext -->
+    <string name="settings_online_lyrics_summary">When a song has no lyrics file or embedded lyrics, fetch them from the internet and save them next to the song</string>
     <!-- Toggle in lyrics settings to make all lyrics bold. Title -->
     <string name="settings_lyrics_bold">Bold lyrics</string>
     <!-- Toggle in lyrics settings to make all lyrics bold. Subtext -->

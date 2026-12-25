@@ -109,6 +109,8 @@
     <string name="sort_by_add_date">日付を追加</string>
     <string name="settings_lyrics_configuration">歌詞の設定</string>
     <string name="sort_by_modified_date">更新日時</string>
+    <string name="settings_online_lyrics">歌詞をオンラインで取得する</string>
+    <string name="settings_online_lyrics_summary">歌詞ファイルも埋め込み歌詞も無い曲では、インターネットから取得して曲の隣に保存します</string>
     <string name="settings_lyrics_bold">歌詞を太字にする</string>
     <string name="settings_lyrics_center_summary">歌詞に水平方向の中央揃えを使用します</string>
     <string name="settings_lyric">歌詞</string>

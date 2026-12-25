@@ -130,7 +130,10 @@ import org.akanework.gramophone.logic.utils.LrcUtils.loadAndParseLyricsFile
 import org.akanework.gramophone.logic.utils.MediaItemList
 import org.akanework.gramophone.logic.utils.ReplayGainAudioProcessor
 import org.akanework.gramophone.logic.utils.ReplayGainUtil
+import org.akanework.gramophone.logic.utils.LrcUtils
 import org.akanework.gramophone.logic.utils.SemanticLyrics
+import org.akanework.gramophone.logic.utils.online.LyricsQuery
+import org.akanework.gramophone.logic.utils.online.OnlineLyrics
 
 import org.akanework.gramophone.logic.utils.exoplayer.EndedWorkaroundPlayer
 import org.akanework.gramophone.logic.utils.exoplayer.GramophoneExtractorsFactory
@@ -1448,8 +1451,32 @@ class GramophonePlaybackService : MediaLibraryService(), MediaSessionService.Lis
                             options).firstOrNull()
                     }
                 }
+                if (lrc == null && prefs.getBoolean("online_lyrics", true)) {
+                    // Mod: fetch lyrics online (LrcFetcher) as a last resort.
+                    // Failures are silent, same as having no lyrics at all.
+                    val musicFile = mediaItem?.getFile()
+                    val meta = mediaItem?.mediaMetadata
+                    val query = LyricsQuery(
+                        title = meta?.title?.toString()?.takeIf { it.isNotBlank() }
+                            ?: musicFile?.nameWithoutExtension ?: "",
+                        artist = meta?.artist?.toString() ?: "",
+                        album = meta?.albumTitle?.toString()?.takeIf { it.isNotBlank() },
+                        durationMs = meta?.durationMs?.takeIf { it > 0 } ?: 0L
+                    )
+                    val text = OnlineLyrics.loadCached(applicationContext, musicFile, query)
+                        ?: OnlineLyrics.fetchAndSave(applicationContext, musicFile, query)
+                    if (text != null) {
+                        lrc = LrcUtils.parseLyrics(
+                            text, format.sampleMimeType, options,
+                            LrcUtils.LyricFormat.LRC
+                        )
+                    }
+                }
             }
             withContext(Dispatchers.Main) {
+                // Mod: if the track changed while fetching, don't apply stale lyrics.
+                if (controller?.currentMediaItem?.mediaId != mediaItem?.mediaId)
+                    return@withContext
                 mediaSession?.let {
                     lyrics = lrc
                     it.broadcastCustomCommand(
