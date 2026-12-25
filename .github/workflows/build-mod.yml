@@ -1,0 +1,47 @@
+# Gramophone 魔改造用ビルドワークフロー
+# Sonata の build.yml (JDK21 / SDK37 / artifact アップロード) を浔用し、
+# Gramophone 固有の要件 (submodule 再帰取得 / package.properties / gradlew) を足したもの。
+# 配置先: .github/workflows/build-mod.yml
+name: Build (mod)
+
+on:
+  push:
+    branches: [beta]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Install Android SDK platform 37
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37"
+
+      - name: Set release type
+        run: echo releaseType=SelfBuilt > package.properties
+
+      - name: Build debug APK
+        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: gramophone-mod-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
