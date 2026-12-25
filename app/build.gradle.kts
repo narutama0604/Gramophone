@@ -216,6 +216,16 @@ android {
             matchingFallbacks += "release"
         }
         debug {
+            // Mod: release-ified debug build. Keep the .debug suffix (coexist with
+            // upstream, in-place updates) and the Santa-hat icon from src/debug,
+            // but ship R8-optimized like release and without LeakCanary heap dumps.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            isDebuggable = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             isPseudoLocalesEnabled = true
             applicationIdSuffix = ".debug"
         }
@@ -351,7 +361,8 @@ dependencies {
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     "baselineProfile"(project(":baselineprofile"))
     // --- below does not apply to release builds ---
-    debugImplementation("com.squareup.leakcanary:leakcanary-android:2.14")
+    // Mod: LeakCanary removed; it dumped 55-113 MB heap files for an 11 kB
+    // AndroidX Transition ThreadLocal leak with no real impact.
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.17-beta-2")
     "userdebugImplementation"(kotlin("reflect", kotlinVersion)) // who thought String.invoke() is a good idea?????
