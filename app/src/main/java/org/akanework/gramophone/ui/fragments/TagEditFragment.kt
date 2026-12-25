@@ -22,6 +22,7 @@ import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.Log
 import coil3.load
@@ -38,7 +39,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.akanework.gramophone.R
 import org.akanework.gramophone.logic.enableEdgeToEdgePaddingListener
@@ -75,7 +75,9 @@ class TagEditFragment : BaseFragment(false) {
     private var pendingLyrics: String? = null
 
     private var preparedCopy: File? = null
-    private var busy = false
+    // mediaItem/songUri が確定するまで操作を受け付けない
+    private var ready = false
+    private var busy = true
 
     private lateinit var writeRequestLauncher: ActivityResultLauncher<IntentSenderRequest>
     private lateinit var pickCoverLauncher: ActivityResultLauncher<String>
@@ -123,15 +125,10 @@ class TagEditFragment : BaseFragment(false) {
         savedInstanceState: Bundle?,
     ): View? {
         val id = requireArguments().getString("Id")?.toMediaStoreId()
-        val item = runBlocking { mainActivity.reader.idMapFlow.map { it[id] }.first() }
-        if (item == null || id == null) {
+        if (id == null) {
             parentFragmentManager.popBackStack()
             return null
         }
-        mediaItem = item
-        songUri = ContentUris.withAppendedId(
-            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id
-        )
 
         val rootView = inflater.inflate(R.layout.fragment_tag_edit, container, false)
         rootView.findViewById<AppBarLayout>(R.id.appbarlayout)
@@ -170,7 +167,22 @@ class TagEditFragment : BaseFragment(false) {
         rootView.findViewById<MaterialButton>(R.id.button_save)
             .setOnClickListener { confirmAndSave() }
 
-        loadTags()
+        // Mod: 以前は runBlocking でメインスレッドを止めて ANR になっていた。
+        // idMapFlow を非同期で待ってから確定し、待機中はボタン無効 (busy=true)。
+        setBusyOn(rootView, true)
+        viewLifecycleOwner.lifecycleScope.launch {
+            val item = mainActivity.reader.idMapFlow.map { it[id] }.first()
+            if (item == null) {
+                parentFragmentManager.popBackStack()
+                return@launch
+            }
+            mediaItem = item
+            songUri = ContentUris.withAppendedId(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id
+            )
+            ready = true
+            loadTags()
+        }
         return rootView
     }
 
@@ -233,13 +245,19 @@ class TagEditFragment : BaseFragment(false) {
     }
 
     private fun updateLyricsStatus() {
+        if (!ready || view == null) return
         val hasEmbedded = original?.hasLyrics == true
-        val sidecar = findSidecarLyricsFile()
-        lyricsStatus.text = when {
-            pendingLyrics != null -> getString(R.string.tag_lyrics_pending)
-            hasEmbedded -> getString(R.string.tag_lyrics_embedded)
-            sidecar != null -> getString(R.string.tag_lyrics_sidecar, sidecar.name)
-            else -> getString(R.string.tag_lyrics_none)
+        val pending = pendingLyrics != null
+        // Mod: File.isFile はディスクアクセスなので IO スレッドで確認する
+        viewLifecycleOwner.lifecycleScope.launch {
+            val sidecar = withContext(Dispatchers.IO) { findSidecarLyricsFile() }
+            if (view == null) return@launch
+            lyricsStatus.text = when {
+                pending -> getString(R.string.tag_lyrics_pending)
+                hasEmbedded -> getString(R.string.tag_lyrics_embedded)
+                sidecar != null -> getString(R.string.tag_lyrics_sidecar, sidecar.name)
+                else -> getString(R.string.tag_lyrics_none)
+            }
         }
     }
 
@@ -265,13 +283,13 @@ class TagEditFragment : BaseFragment(false) {
 
     /** 同名ファイル → アプリ内キャッシュ → オンライン取得 の順で歌詞を探して埋め込む */
     private fun embedLyrics() {
-        if (busy) return
+        if (busy || !ready) return
         val context = requireContext().applicationContext
-        val sidecar = findSidecarLyricsFile()
         val query = lyricsQuery()
         val musicFile = mediaItem.getFile()
         setBusy(true)
         CoroutineScope(Dispatchers.IO).launch {
+            val sidecar = findSidecarLyricsFile()
             var text = sidecar?.let {
                 runCatching { it.readText(Charsets.UTF_8) }.getOrNull()
             }?.takeIf { it.isNotBlank() }
@@ -320,7 +338,7 @@ class TagEditFragment : BaseFragment(false) {
     }
 
     private fun searchOnline() {
-        if (busy) return
+        if (busy || !ready) return
         val title = fields[TagEditor.Field.TITLE]?.text?.toString()?.trim().orEmpty()
             .ifBlank { mediaItem.getFile()?.nameWithoutExtension.orEmpty() }
         val artist = fields[TagEditor.Field.ARTIST]?.text?.toString()?.trim().orEmpty()
@@ -407,7 +425,7 @@ class TagEditFragment : BaseFragment(false) {
     }
 
     private fun confirmAndSave() {
-        if (busy) return
+        if (busy || !ready) return
         val isPlayingThis = mainActivity.getPlayer()?.currentMediaItem?.mediaId ==
             mediaItem.mediaId
         if (isPlayingThis) {
@@ -533,9 +551,13 @@ class TagEditFragment : BaseFragment(false) {
 
     private fun setBusy(value: Boolean) {
         busy = value
-        view?.findViewById<MaterialButton>(R.id.button_save)?.isEnabled = !value
-        view?.findViewById<MaterialButton>(R.id.button_search_online)?.isEnabled = !value
-        view?.findViewById<MaterialButton>(R.id.button_embed_lyrics)?.isEnabled = !value
+        view?.let { setBusyOn(it, value) }
+    }
+
+    private fun setBusyOn(root: View, value: Boolean) {
+        root.findViewById<MaterialButton>(R.id.button_save)?.isEnabled = !value
+        root.findViewById<MaterialButton>(R.id.button_search_online)?.isEnabled = !value
+        root.findViewById<MaterialButton>(R.id.button_embed_lyrics)?.isEnabled = !value
     }
 
     private fun toast(resId: Int) {

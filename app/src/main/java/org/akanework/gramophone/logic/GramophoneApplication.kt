@@ -21,6 +21,7 @@ import android.annotation.SuppressLint
 import android.app.Application
 import android.app.NotificationManager
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.SharedPreferences
 import android.os.Build
 import android.os.Debug
@@ -117,7 +118,11 @@ class GramophoneApplication : Application(), SingletonImageLoader.Factory,
         // disk read and write on first launch, but unavoidable as threads would race setDefaultNightMode
         val prefs = PreferenceManager.getDefaultSharedPreferences(this)
         val themeMode = prefs.getString("theme_mode", "0")
-        if (BuildConfig.DEBUG && !isColorOS()) {
+        // Mod: release-ified debug build has BuildConfig.DEBUG=true but
+        // isDebuggable=false; only enable StrictMode when truly debuggable.
+        val isDebuggable =
+            (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        if (isDebuggable && !isColorOS()) {
             // Use StrictMode to find antipattern issues
             StrictMode.setThreadPolicy(
                 ThreadPolicy.Builder()

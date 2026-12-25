@@ -28,6 +28,7 @@ import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.Intent
 import android.content.IntentSender
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
@@ -221,7 +222,8 @@ class MainActivity : BaseActivity() {
 
         // Set content Views.
         setContentView(R.layout.activity_main)
-        if (BuildConfig.DEBUG) {
+        // Mod: hide the DEBUG overlay in the release-ified (non-debuggable) build
+        if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             @SuppressLint("SetTextI18n")
             findViewById<ViewGroup>(R.id.rootView).addView(TextView(this).apply {
                 text = "DEBUG"
