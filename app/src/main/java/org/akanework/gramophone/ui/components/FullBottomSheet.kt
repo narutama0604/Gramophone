@@ -25,11 +25,8 @@ import android.content.SharedPreferences
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
-import android.graphics.PorterDuff
-import android.graphics.RenderEffect
-import android.graphics.Shader
 import android.graphics.drawable.BitmapDrawable
-import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -39,6 +36,7 @@ import android.util.AttributeSet
 import android.view.AbsSavedState
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewPropertyAnimator
@@ -47,7 +45,6 @@ import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.CheckBox
 import android.widget.EditText
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.SeekBar
@@ -92,7 +89,6 @@ import coil3.request.Disposable
 import coil3.request.ImageRequest
 import coil3.request.allowConversionToBitmap
 import coil3.request.allowHardware
-import coil3.request.crossfade
 import coil3.request.error
 import coil3.size.Scale
 import com.google.android.material.button.MaterialButton
@@ -102,6 +98,8 @@ import com.google.android.material.color.DynamicColors
 import com.google.android.material.color.DynamicColorsOptions
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.shape.CornerFamily
+import com.google.android.material.shape.ShapeAppearanceModel
 import com.google.android.material.slider.Slider
 import com.google.android.material.timepicker.MaterialTimePicker
 import com.google.android.material.timepicker.TimeFormat
@@ -136,6 +134,7 @@ import org.akanework.gramophone.logic.utils.AudioFormatDetector.SpatialFormat
 import org.akanework.gramophone.logic.utils.CalculationUtils
 import org.akanework.gramophone.logic.utils.ColorUtils
 import org.akanework.gramophone.logic.utils.Flags
+import org.akanework.gramophone.logic.utils.TonalGradient
 import org.akanework.gramophone.ui.MainActivity
 import org.akanework.gramophone.ui.fragments.ArtistSubFragment
 import org.akanework.gramophone.ui.fragments.DetailDialogFragment
@@ -262,7 +261,17 @@ class FullBottomSheet
     private val bottomSheetFullDuration: TextView
     private val bottomSheetFullPosition: TextView
     private var bottomSheetFullQualityDetails: TextView
-    private val bottomSheetPlayerBackground: ImageView
+    private val bottomSheetActionBar: View
+    // Mod: tonal gradient background (replaces blurred artwork). The
+    // gradient lives on this root view so it covers the full height,
+    // including below the floating toolbar, with no band at the bottom.
+    private val playerGradientDrawable: GradientDrawable
+    private val lyricGradientDrawable: GradientDrawable
+    private val floatingToolbarDrawable: GradientDrawable
+    private var currentGradientColors: IntArray
+    private var currentPillColor: Int = Color.TRANSPARENT
+    private var currentPrevNextBackgroundColor: Int = Color.TRANSPARENT
+    private var currentToggleBackgroundColor: Int = Color.TRANSPARENT
     private val bottomSheetShuffleButton: MaterialButton
     private val bottomSheetLoopButton: MaterialButton
     private val bottomSheetPlaylistButton: MaterialButton
@@ -290,23 +299,7 @@ class FullBottomSheet
         bottomSheetFullDuration = findViewById(R.id.duration)
         bottomSheetFullSeekBar = findViewById(R.id.slider_squiggly)
         bottomSheetFullSlider = findViewById(R.id.slider_vert)
-        bottomSheetPlayerBackground = findViewById(R.id.player_background)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            // Mod: Apple Music style background - artwork scaled to fill the
-            // screen, heavily blurred and darkened. The gradient overlay in
-            // the layout darkens it further towards the bottom.
-            bottomSheetPlayerBackground.setRenderEffect(
-                RenderEffect.createBlurEffect(100f, 100f, Shader.TileMode.CLAMP)
-            )
-            bottomSheetPlayerBackground.setColorFilter(
-                Color.rgb(150, 150, 150), PorterDuff.Mode.MULTIPLY
-            )
-        } else {
-            // No RenderEffect blur before API 31: hide the image so the
-            // dynamic-colour background + gradient overlay is used instead
-            // of a sharp full-screen artwork behind the text.
-            bottomSheetPlayerBackground.visibility = GONE
-        }
+        bottomSheetActionBar = findViewById(R.id.actionBar)
         bottomSheetShuffleButton = findViewById(R.id.sheet_random)
         bottomSheetLoopButton = findViewById(R.id.sheet_loop)
         bottomSheetTimerButton = findViewById(R.id.timer)
@@ -315,6 +308,15 @@ class FullBottomSheet
         bottomSheetPlaylistButton = findViewById(R.id.playlist)
         bottomSheetLyricButton = findViewById(R.id.lyrics)
         bottomSheetFullQualityDetails = findViewById(R.id.quality_details)
+        // Mod: connected button-group shapes + press scale animation.
+        applyConnectedPlaybackShapes()
+        listOf(
+            bottomSheetShuffleButton, bottomSheetFullPreviousButton,
+            bottomSheetFullControllerButton, bottomSheetFullNextButton,
+            bottomSheetLoopButton, bottomSheetLyricButton,
+            bottomSheetTimerButton, bottomSheetPlaybackSpeedButton,
+            bottomSheetPlaylistButton
+        ).forEach { addPressScaleAnimation(it) }
         refreshSettings(null)
         prefs.registerOnSharedPreferenceChangeListener(this)
         activity.controllerViewModel.customCommandListeners.addCallback(activity.lifecycle) { _, command, _ ->
@@ -581,17 +583,57 @@ class FullBottomSheet
             com.google.android.material.R.attr.colorSurface,
             -1
         )
-        val backgroundProcessedColor = ColorUtils.getColor(
-            colorSurface,
-            ColorUtils.ColorType.COLOR_BACKGROUND_ELEVATED,
-            context
-        )
         val colorContrastFainted = ColorUtils.getColor(
             colorSecondaryContainer,
             ColorUtils.ColorType.COLOR_CONTRAST_FAINTED,
             context
         )
-        setBackgroundColor(backgroundProcessedColor)
+        // Mod: initial tonal gradient, floating toolbar pill and connected
+        // playback button backgrounds from the current theme. Track changes
+        // re-derive these from the artwork in applyColorScheme().
+        val pureDark = prefs.getBoolean("pureDark", false) && TonalGradient.isDark(context)
+        currentGradientColors = TonalGradient.colors(context, pureDark)
+        playerGradientDrawable = TonalGradient.drawable(currentGradientColors)
+        background = playerGradientDrawable
+        lyricGradientDrawable = TonalGradient.drawable(currentGradientColors)
+        val colorSurfaceContainer = MaterialColors.getColor(
+            context,
+            com.google.android.material.R.attr.colorSurfaceContainer,
+            colorSurface
+        )
+        val colorSurfaceContainerHigh = MaterialColors.getColor(
+            context,
+            com.google.android.material.R.attr.colorSurfaceContainerHigh,
+            colorSurface
+        )
+        val colorOutlineVariant = MaterialColors.getColor(
+            context,
+            com.google.android.material.R.attr.colorOutlineVariant,
+            colorSurface
+        )
+        currentPillColor = colorSurfaceContainerHigh
+        floatingToolbarDrawable = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 28.dpToPx(context).toFloat()
+            setColor(currentPillColor)
+            setStroke(
+                1.dpToPx(context),
+                androidx.core.graphics.ColorUtils.setAlphaComponent(colorOutlineVariant, 90)
+            )
+        }
+        bottomSheetActionBar.background = floatingToolbarDrawable
+        currentPrevNextBackgroundColor = androidx.core.graphics.ColorUtils.blendARGB(
+            colorSurfaceContainerHigh, colorSecondaryContainer, 0.45f
+        )
+        bottomSheetFullPreviousButton.backgroundTintList =
+            ColorStateList.valueOf(currentPrevNextBackgroundColor)
+        bottomSheetFullNextButton.backgroundTintList =
+            ColorStateList.valueOf(currentPrevNextBackgroundColor)
+        currentToggleBackgroundColor = colorSurfaceContainer
+        bottomSheetShuffleButton.backgroundTintList =
+            toggleBackgroundStateList(currentToggleBackgroundColor, colorSecondaryContainer)
+        bottomSheetLoopButton.backgroundTintList =
+            toggleBackgroundStateList(currentToggleBackgroundColor, colorSecondaryContainer)
         bottomSheetFullSlider.trackInactiveTintList = ColorStateList.valueOf(colorContrastFainted)
 
         activity.controllerViewModel.addRecreationalPlayerListener(activity.lifecycle, this) {
@@ -617,25 +659,17 @@ class FullBottomSheet
                 androidx.appcompat.R.attr.colorPrimary,
                 -1
             )
-        val colorSurface = MaterialColors.getColor(
-            context,
-            com.google.android.material.R.attr.colorSurface,
-            -1
-        )
-        val backgroundProcessedColor = ColorUtils.getColor(
-            colorSurface,
-            ColorUtils.ColorType.COLOR_BACKGROUND_ELEVATED,
-            context
-        )
+        // Mod: lyrics sit on the same tonal gradient as the player.
+        bottomSheetFullLyricView.background = lyricGradientDrawable
         bottomSheetFullLyricView.updateTextColor(
             androidx.core.graphics.ColorUtils.compositeColors(
                 androidx.core.graphics.ColorUtils.setAlphaComponent(colorPrimary, 77),
-                backgroundProcessedColor
+                currentGradientColors[1]
             ),
             colorPrimary,
             androidx.core.graphics.ColorUtils.compositeColors(
                 androidx.core.graphics.ColorUtils.setAlphaComponent(colorPrimary, 200),
-                backgroundProcessedColor
+                currentGradientColors[1]
             ),
         )
         bottomSheetFullSeekBar.progressTintList = ColorStateList.valueOf(colorPrimary)
@@ -713,7 +747,7 @@ class FullBottomSheet
         }
         if (key == null || key == "bold_title") {
             if (prefs.getBooleanStrict("bold_title", true)) {
-                bottomSheetFullTitle.typeface = TypefaceCompat.create(context, null, 600, false)
+                bottomSheetFullTitle.typeface = TypefaceCompat.create(context, null, 700, false)
             } else {
                 bottomSheetFullTitle.typeface = TypefaceCompat.create(context, null, 400, false)
             }
@@ -1059,6 +1093,68 @@ class FullBottomSheet
         }
     }
 
+    /**
+     * Mod: approximates a Material 3 Expressive connected button group.
+     * Previous/next get a large outer corner and a small inner corner
+     * facing the (cookie-shaped) play button; shuffle/repeat are tonal
+     * circles. A real MaterialButtonToggleGroup cannot be used here: it
+     * forces checkable segmented buttons of equal width, which conflicts
+     * with the non-checkable play/skip actions, the cookie play shape and
+     * the equal-centre spacing from the layout guidelines.
+     */
+    private fun applyConnectedPlaybackShapes() {
+        val rtl = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        fun shape(startCorner: Float, endCorner: Float): ShapeAppearanceModel {
+            // Physical left/right corners, mirrored for RTL where the
+            // previous button sits on the right.
+            val left = if (rtl) endCorner else startCorner
+            val right = if (rtl) startCorner else endCorner
+            return ShapeAppearanceModel.builder()
+                .setTopLeftCorner(CornerFamily.ROUNDED, left.dpToPx(context))
+                .setBottomLeftCorner(CornerFamily.ROUNDED, left.dpToPx(context))
+                .setTopRightCorner(CornerFamily.ROUNDED, right.dpToPx(context))
+                .setBottomRightCorner(CornerFamily.ROUNDED, right.dpToPx(context))
+                .build()
+        }
+        bottomSheetFullPreviousButton.shapeAppearanceModel = shape(34f, 14f)
+        bottomSheetFullNextButton.shapeAppearanceModel = shape(14f, 34f)
+        val circle = ShapeAppearanceModel.builder()
+            .setAllCorners(CornerFamily.ROUNDED, 26.dpToPx(context))
+            .build()
+        bottomSheetShuffleButton.shapeAppearanceModel = circle
+        bottomSheetLoopButton.shapeAppearanceModel = circle
+    }
+
+    /** Mod: Expressive-style press feedback. Returns false so clicks and
+     * long-presses (seek back/forward) keep working as before. */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun addPressScaleAnimation(view: View) {
+        view.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN ->
+                    v.animate().scaleX(0.92f).scaleY(0.92f).setDuration(110).start()
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(140).start()
+            }
+            false
+        }
+    }
+
+    private fun toggleBackgroundStateList(unchecked: Int, checked: Int) = ColorStateList(
+        arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+        intArrayOf(checked, unchecked)
+    )
+
+    /** Mod: applies gradient stops to the player and lyrics backgrounds. */
+    private fun applyGradientColors(colors: IntArray) {
+        currentGradientColors = colors.copyOf()
+        playerGradientDrawable.colors = colors.copyOf()
+        if (background !== playerGradientDrawable) background = playerGradientDrawable
+        lyricGradientDrawable.colors = colors.copyOf()
+        if (bottomSheetFullLyricView.background !== lyricGradientDrawable)
+            bottomSheetFullLyricView.background = lyricGradientDrawable
+    }
+
     private suspend fun applyColorScheme(animate: Boolean = true) {
         val ctx = wrappedContext ?: context
 
@@ -1120,11 +1216,35 @@ class FullBottomSheet
                 R.color.sl_fav_button
             )
 
-        val backgroundProcessedColor = ColorUtils.getColor(
-            colorSurface,
-            ColorUtils.ColorType.COLOR_BACKGROUND_ELEVATED,
-            ctx
+        val colorSurfaceContainer = MaterialColors.getColor(
+            ctx,
+            com.google.android.material.R.attr.colorSurfaceContainer,
+            colorSurface
         )
+
+        val colorSurfaceContainerHigh = MaterialColors.getColor(
+            ctx,
+            com.google.android.material.R.attr.colorSurfaceContainerHigh,
+            colorSurface
+        )
+
+        val colorOutlineVariant = MaterialColors.getColor(
+            ctx,
+            com.google.android.material.R.attr.colorOutlineVariant,
+            colorSurface
+        )
+
+        // Mod: tonal gradient + floating toolbar / connected button colours
+        // derived from the (possibly artwork-based) scheme in ctx.
+        val gradientColors = TonalGradient.colors(
+            ctx,
+            prefs.getBoolean("pureDark", false) && TonalGradient.isDark(ctx)
+        )
+        val pillColor = colorSurfaceContainerHigh
+        val prevNextBackgroundColor = androidx.core.graphics.ColorUtils.blendARGB(
+            colorSurfaceContainerHigh, colorSecondaryContainer, 0.45f
+        )
+        val toggleBackgroundColor = colorSurfaceContainer
 
         val colorContrastFainted = ColorUtils.getColor(
             colorSecondaryContainer,
@@ -1134,19 +1254,32 @@ class FullBottomSheet
 
         val lyricsTextColor = androidx.core.graphics.ColorUtils.compositeColors(
             androidx.core.graphics.ColorUtils.setAlphaComponent(colorPrimary, 77),
-            backgroundProcessedColor
+            gradientColors[1]
         )
 
         val lyricsHighlightTlColor = androidx.core.graphics.ColorUtils.compositeColors(
             androidx.core.graphics.ColorUtils.setAlphaComponent(colorPrimary, 200),
-            backgroundProcessedColor
+            gradientColors[1]
         )
 
         if (animate) {
 
-            val surfaceTransition = ValueAnimator.ofArgb(
-                (background as ColorDrawable).color,
-                backgroundProcessedColor
+            val gradientStartColors = currentGradientColors.copyOf()
+            val gradientTransition = ValueAnimator.ofFloat(0f, 1f)
+
+            val pillTransition = ValueAnimator.ofArgb(
+                currentPillColor,
+                pillColor
+            )
+
+            val prevNextBackgroundTransition = ValueAnimator.ofArgb(
+                currentPrevNextBackgroundColor,
+                prevNextBackgroundColor
+            )
+
+            val toggleBackgroundTransition = ValueAnimator.ofArgb(
+                currentToggleBackgroundColor,
+                toggleBackgroundColor
             )
 
             val primaryTransition = ValueAnimator.ofArgb(
@@ -1211,14 +1344,46 @@ class FullBottomSheet
                 )
             )
 
-            surfaceTransition.apply {
+            gradientTransition.apply {
                 addUpdateListener { animation ->
-                    setBackgroundColor(
-                        animation.animatedValue as Int
+                    val fraction = animation.animatedValue as Float
+                    applyGradientColors(
+                        IntArray(gradientColors.size) { i ->
+                            androidx.core.graphics.ColorUtils.blendARGB(
+                                gradientStartColors[i], gradientColors[i], fraction
+                            )
+                        }
                     )
-                    bottomSheetFullLyricView.setBackgroundColor(
-                        animation.animatedValue as Int
-                    )
+                }
+                duration = BACKGROUND_COLOR_TRANSITION_SEC
+            }
+
+            pillTransition.apply {
+                addUpdateListener { animation ->
+                    currentPillColor = animation.animatedValue as Int
+                    floatingToolbarDrawable.setColor(currentPillColor)
+                }
+                duration = BACKGROUND_COLOR_TRANSITION_SEC
+            }
+
+            prevNextBackgroundTransition.apply {
+                addUpdateListener { animation ->
+                    currentPrevNextBackgroundColor = animation.animatedValue as Int
+                    bottomSheetFullPreviousButton.backgroundTintList =
+                        ColorStateList.valueOf(currentPrevNextBackgroundColor)
+                    bottomSheetFullNextButton.backgroundTintList =
+                        ColorStateList.valueOf(currentPrevNextBackgroundColor)
+                }
+                duration = BACKGROUND_COLOR_TRANSITION_SEC
+            }
+
+            toggleBackgroundTransition.apply {
+                addUpdateListener { animation ->
+                    currentToggleBackgroundColor = animation.animatedValue as Int
+                    bottomSheetShuffleButton.backgroundTintList =
+                        ColorStateList.valueOf(currentToggleBackgroundColor)
+                    bottomSheetLoopButton.backgroundTintList =
+                        ColorStateList.valueOf(currentToggleBackgroundColor)
                 }
                 duration = BACKGROUND_COLOR_TRANSITION_SEC
             }
@@ -1326,7 +1491,10 @@ class FullBottomSheet
             }
 
             withContext(Dispatchers.Main) {
-                surfaceTransition.start()
+                gradientTransition.start()
+                pillTransition.start()
+                prevNextBackgroundTransition.start()
+                toggleBackgroundTransition.start()
                 primaryTransition.start()
                 secondaryContainerTransition.start()
                 onSecondaryContainerTransition.start()
@@ -1340,7 +1508,10 @@ class FullBottomSheet
 
                 // Note: Animator.addListener isn't thread-safe on all Android versions, ensure we
                 // stay on the main thread to avoid crashes.
-                surfaceTransition.awaitEnd()
+                gradientTransition.awaitEnd()
+                pillTransition.awaitEnd()
+                prevNextBackgroundTransition.awaitEnd()
+                toggleBackgroundTransition.awaitEnd()
                 primaryTransition.awaitEnd()
                 secondaryContainerTransition.awaitEnd()
                 onSecondaryContainerTransition.awaitEnd()
@@ -1356,8 +1527,23 @@ class FullBottomSheet
 
         currentJob = null
         postOnAnimation {
-            setBackgroundColor(backgroundProcessedColor)
-            bottomSheetFullLyricView.setBackgroundColor(backgroundProcessedColor)
+            applyGradientColors(gradientColors)
+            currentPillColor = pillColor
+            floatingToolbarDrawable.setColor(pillColor)
+            floatingToolbarDrawable.setStroke(
+                1.dpToPx(context),
+                androidx.core.graphics.ColorUtils.setAlphaComponent(colorOutlineVariant, 90)
+            )
+            currentPrevNextBackgroundColor = prevNextBackgroundColor
+            bottomSheetFullPreviousButton.backgroundTintList =
+                ColorStateList.valueOf(prevNextBackgroundColor)
+            bottomSheetFullNextButton.backgroundTintList =
+                ColorStateList.valueOf(prevNextBackgroundColor)
+            currentToggleBackgroundColor = toggleBackgroundColor
+            bottomSheetShuffleButton.backgroundTintList =
+                toggleBackgroundStateList(toggleBackgroundColor, colorSecondaryContainer)
+            bottomSheetLoopButton.backgroundTintList =
+                toggleBackgroundStateList(toggleBackgroundColor, colorSecondaryContainer)
             bottomSheetFullTitle.setTextColor(
                 colorPrimary
             )
@@ -1444,13 +1630,6 @@ class FullBottomSheet
                 scale(Scale.FILL)
                 error(R.drawable.ic_default_cover)
             }
-            // No dispose() here: keeping the previous drawable lets Coil
-            // crossfade the background instead of snapping to the new artwork.
-            bottomSheetPlayerBackground.loadNoPlaceholder(mediaItem?.mediaMetadata?.artworkUri) {
-                scale(Scale.FILL)
-                crossfade(600)
-                error(R.drawable.ic_default_cover)
-            }
             if (DynamicColors.isDynamicColorAvailable() &&
                 prefs.getBooleanStrict("content_based_color", true)
             ) {
@@ -1467,7 +1646,6 @@ class FullBottomSheet
             updateDuration()
         } else {
             bottomSheetFullCover.dispose()
-            bottomSheetPlayerBackground.dispose()
         }
     }
 

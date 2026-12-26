@@ -13,27 +13,9 @@
 
 
 
-    <!-- Mod: Apple Music style full-screen blurred artwork background -->
-    <ImageView
-        android:id="@+id/player_background"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:contentDescription="@null"
-        android:scaleType="centerCrop"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
-
-    <View
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:background="@drawable/bg_player_gradient"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
-
+    <!-- Mod: background is a tonal gradient set on the root view
+         in FullBottomSheet (see TonalGradient); no background
+         view here, so no band can remain at the bottom. -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/album_cover_frame"
         android:layout_width="0dp"
@@ -73,43 +55,72 @@
         app:layout_constraintHeight_min="200dp"
         app:layout_constraintStart_toEndOf="@id/album_cover_frame">
 
+        <!-- Mod: title row and artist. The favourite button shares the
+             title's row (center_vertical) so its centre always matches the
+             title's first line, with no fixed offset. -->
         <LinearLayout
             android:id="@+id/textLayout"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginHorizontal="28dp"
-            android:layout_marginBottom="12dp"
-            android:gravity="top"
-            android:minHeight="70dp"
-            android:orientation="horizontal"
+            android:layout_marginBottom="8dp"
+            android:orientation="vertical"
             app:layout_constraintBottom_toTopOf="@id/slider"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent">
 
             <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
-
-            <org.akanework.gramophone.ui.components.MarqueeTextView
-                android:id="@+id/full_song_name"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:fontFamily="sans-serif"
-                android:gravity="start"
-                android:scrollbars="none"
-                android:textColor="?colorPrimary"
-                android:textSize="26sp"
-                app:textFontWeight="700"
-                tools:text="Artifiction" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <org.akanework.gramophone.ui.components.MarqueeTextView
+                    android:id="@+id/full_song_name"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:fontFamily="sans-serif"
+                    android:gravity="start"
+                    android:includeFontPadding="false"
+                    android:letterSpacing="-0.01"
+                    android:scrollbars="none"
+                    android:textColor="?colorPrimary"
+                    android:textSize="26sp"
+                    app:textFontWeight="700"
+                    tools:text="Artifiction" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/favor"
+                    android:layout_width="52dp"
+                    android:layout_height="52dp"
+                    android:layout_gravity="center_vertical"
+                    android:background="@drawable/rp_buttons"
+                    android:checkable="true"
+                    android:contentDescription="@string/playlist_favourite"
+                    android:insetLeft="0dp"
+                    android:insetTop="0dp"
+                    android:insetRight="0dp"
+                    android:insetBottom="0dp"
+                    android:minWidth="0dp"
+                    android:minHeight="0dp"
+                    android:saveEnabled="false"
+                    app:icon="@drawable/sl_check_fav"
+                    app:iconGravity="textStart"
+                    app:iconPadding="0dp"
+                    app:iconSize="26dp"
+                    app:iconTint="@color/sl_fav_button"
+                    app:tooltipText="@string/playlist_favourite" />
+
+            </LinearLayout>
 
             <org.akanework.gramophone.ui.components.MarqueeTextView
                 android:id="@+id/full_song_artist"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
+                android:layout_marginTop="1dp"
+                android:layout_marginEnd="52dp"
                 android:fontFamily="sans-serif"
                 android:gravity="start"
                 android:scrollbars="none"
@@ -117,29 +128,6 @@
                 android:textSize="17sp"
                 app:textFontWeight="500"
                 tools:text="Artifiction" />
-
-            </LinearLayout>
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/favor"
-            android:layout_width="52dp"
-            android:layout_height="52dp"
-            android:layout_gravity="top"
-            android:layout_marginTop="-10dp"
-            android:background="@drawable/rp_buttons"
-            android:checkable="true"
-            android:contentDescription="@string/playlist_favourite"
-            android:insetLeft="0dp"
-            android:insetTop="0dp"
-            android:insetRight="0dp"
-            android:insetBottom="0dp"
-            android:saveEnabled="false"
-            app:icon="@drawable/sl_check_fav"
-            app:iconGravity="textStart"
-            app:iconPadding="0dp"
-            app:iconSize="24sp"
-            app:iconTint="@color/sl_fav_button"
-            app:tooltipText="@string/playlist_favourite" />
 
         </LinearLayout>
 
@@ -250,23 +238,56 @@
 
         </androidx.constraintlayout.widget.ConstraintLayout>
 
+        <!-- Mod: playback controls. Five equally spaced centres at
+             10/30/50/70/90% of the controls width; each button is centred
+             on its guideline (the play button on the parent centre), so
+             centre-to-centre distances are equal regardless of button size. -->
+        <androidx.constraintlayout.widget.Guideline
+            android:id="@+id/guide_playback_1"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            app:layout_constraintGuide_percent="0.1" />
+
+        <androidx.constraintlayout.widget.Guideline
+            android:id="@+id/guide_playback_2"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            app:layout_constraintGuide_percent="0.3" />
+
+        <androidx.constraintlayout.widget.Guideline
+            android:id="@+id/guide_playback_3"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            app:layout_constraintGuide_percent="0.7" />
+
+        <androidx.constraintlayout.widget.Guideline
+            android:id="@+id/guide_playback_4"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            app:layout_constraintGuide_percent="0.9" />
+
         <com.google.android.material.button.MaterialButton
             android:id="@+id/sheet_mid_button"
-            android:layout_width="90dp"
-            android:layout_height="90dp"
-            android:layout_centerHorizontal="true"
-            android:layout_marginTop="18dp"
+            android:layout_width="80dp"
+            android:layout_height="80dp"
+            android:layout_marginTop="14dp"
             android:background="@drawable/bg_play_anim"
             android:contentDescription="@string/play"
             android:insetLeft="0dp"
             android:insetTop="0dp"
             android:insetRight="0dp"
             android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
             app:backgroundTint="?attr/colorSecondaryContainer"
             app:icon="@drawable/play_anim"
             app:iconGravity="textStart"
             app:iconPadding="0dp"
-            app:iconSize="42dp"
+            app:iconSize="40dp"
             app:iconTint="?attr/colorOnSecondaryContainer"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
@@ -278,107 +299,127 @@
             android:id="@+id/sheet_random"
             android:layout_width="52dp"
             android:layout_height="52dp"
-            android:background="@drawable/rp_buttons"
             android:checkable="true"
             android:contentDescription="@string/shuffle"
             android:insetLeft="0dp"
             android:insetTop="0dp"
             android:insetRight="0dp"
             android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:stateListAnimator="@null"
             android:saveEnabled="false"
+            app:backgroundTint="?attr/colorSurfaceContainerHigh"
+            app:elevation="0dp"
             app:icon="@drawable/ic_shuffle"
             app:iconGravity="textStart"
             app:iconPadding="0dp"
-            app:iconSize="24sp"
+            app:iconSize="24dp"
             app:iconTint="@color/sl_check_button"
             app:layout_constraintBottom_toBottomOf="@id/sheet_mid_button"
-            app:layout_constraintEnd_toStartOf="@id/sheet_previous_song"
-            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toEndOf="@id/guide_playback_1"
+            app:layout_constraintStart_toStartOf="@id/guide_playback_1"
             app:layout_constraintTop_toTopOf="@id/sheet_mid_button"
+            app:strokeWidth="0dp"
             app:tooltipText="@string/shuffle" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/sheet_previous_song"
-            android:layout_width="90dp"
-            android:layout_height="90dp"
-            android:layout_gravity="center"
-            android:layout_marginEnd="8dp"
-            android:layout_toStartOf="@id/sheet_mid_button"
-            android:background="@drawable/rp_buttons_dynamic"
+            android:layout_width="68dp"
+            android:layout_height="68dp"
             android:contentDescription="@string/skip_previous"
             android:insetLeft="0dp"
             android:insetTop="0dp"
             android:insetRight="0dp"
             android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:stateListAnimator="@null"
+            app:backgroundTint="?attr/colorSurfaceContainerHigh"
+            app:elevation="0dp"
             app:icon="@drawable/ic_skip_previous"
             app:iconGravity="textStart"
             app:iconPadding="0dp"
-            app:iconSize="38sp"
+            app:iconSize="36dp"
             app:iconTint="?attr/colorOnSurface"
             app:layout_constraintBottom_toBottomOf="@id/sheet_mid_button"
-            app:layout_constraintEnd_toStartOf="@id/sheet_mid_button"
-            app:layout_constraintStart_toEndOf="@id/sheet_random"
+            app:layout_constraintEnd_toEndOf="@id/guide_playback_2"
+            app:layout_constraintStart_toStartOf="@id/guide_playback_2"
             app:layout_constraintTop_toTopOf="@id/sheet_mid_button"
+            app:strokeWidth="0dp"
             app:tooltipText="@string/skip_previous" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/sheet_next_song"
-            android:layout_width="90dp"
-            android:layout_height="90dp"
-            android:layout_gravity="center"
-            android:layout_marginStart="8dp"
-            android:layout_toEndOf="@id/sheet_mid_button"
-            android:background="@drawable/rp_buttons_dynamic"
+            android:layout_width="68dp"
+            android:layout_height="68dp"
             android:contentDescription="@string/skip_next"
             android:insetLeft="0dp"
             android:insetTop="0dp"
             android:insetRight="0dp"
             android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:stateListAnimator="@null"
+            app:backgroundTint="?attr/colorSurfaceContainerHigh"
+            app:elevation="0dp"
             app:icon="@drawable/ic_skip_next"
             app:iconGravity="textStart"
             app:iconPadding="0dp"
-            app:iconSize="38sp"
+            app:iconSize="36dp"
             app:iconTint="?attr/colorOnSurface"
             app:layout_constraintBottom_toBottomOf="@id/sheet_mid_button"
-            app:layout_constraintEnd_toStartOf="@id/sheet_loop"
-            app:layout_constraintStart_toEndOf="@id/sheet_mid_button"
+            app:layout_constraintEnd_toEndOf="@id/guide_playback_3"
+            app:layout_constraintStart_toStartOf="@id/guide_playback_3"
             app:layout_constraintTop_toTopOf="@id/sheet_mid_button"
+            app:strokeWidth="0dp"
             app:tooltipText="@string/skip_next" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/sheet_loop"
             android:layout_width="52dp"
             android:layout_height="52dp"
-            android:background="@drawable/rp_buttons"
             android:checkable="true"
             android:contentDescription="@string/repeat_mode"
             android:insetLeft="0dp"
             android:insetTop="0dp"
             android:insetRight="0dp"
             android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:stateListAnimator="@null"
             android:saveEnabled="false"
+            app:backgroundTint="?attr/colorSurfaceContainerHigh"
+            app:elevation="0dp"
             app:icon="@drawable/ic_repeat"
             app:iconGravity="textStart"
             app:iconPadding="0dp"
-            app:iconSize="24sp"
+            app:iconSize="24dp"
             app:iconTint="@color/sl_check_button"
             app:layout_constraintBottom_toBottomOf="@id/sheet_mid_button"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toEndOf="@id/sheet_next_song"
+            app:layout_constraintEnd_toEndOf="@id/guide_playback_4"
+            app:layout_constraintStart_toStartOf="@id/guide_playback_4"
             app:layout_constraintTop_toTopOf="@id/sheet_mid_button"
+            app:strokeWidth="0dp"
             app:tooltipText="@string/repeat_mode" />
     </androidx.constraintlayout.widget.ConstraintLayout>
 
+    <!-- Mod: floating toolbar pill; pill background is set in
+         FullBottomSheet so it can follow the dynamic colour scheme. -->
     <LinearLayout
         android:id="@+id/actionBar"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginHorizontal="14dp"
-        android:gravity="end"
-        android:paddingStart="24dp"
-        android:paddingTop="4dp"
-        android:paddingEnd="24dp"
-        android:paddingBottom="4dp"
+        android:layout_marginHorizontal="20dp"
+        android:layout_marginBottom="10dp"
+        android:elevation="6dp"
+        android:gravity="center_vertical"
+        android:outlineProvider="background"
+        android:paddingStart="12dp"
+        android:paddingTop="2dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="2dp"
+        tools:background="?attr/colorSurfaceContainerHigh"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="@id/controls"
         app:layout_constraintStart_toStartOf="@id/controls">
