@@ -1119,7 +1119,7 @@ class FullBottomSheet
         bottomSheetFullPreviousButton.shapeAppearanceModel = shape(34f, 14f)
         bottomSheetFullNextButton.shapeAppearanceModel = shape(14f, 34f)
         val circle = ShapeAppearanceModel.builder()
-            .setAllCorners(CornerFamily.ROUNDED, 26.dpToPx(context))
+            .setAllCorners(CornerFamily.ROUNDED, 26f.dpToPx(context))
             .build()
         bottomSheetShuffleButton.shapeAppearanceModel = circle
         bottomSheetLoopButton.shapeAppearanceModel = circle
