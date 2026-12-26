@@ -292,7 +292,7 @@ class FullBottomSheet
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             // Mod: artwork glow (blurred copy behind the cover)
             bottomSheetFullCoverGlow.setRenderEffect(
-                RenderEffect.createBlurEffect(90f, 90f, Shader.TileMode.CLAMP)
+                RenderEffect.createBlurEffect(30f, 30f, Shader.TileMode.CLAMP)
             )
         }
         bottomSheetShuffleButton = findViewById(R.id.sheet_random)
