@@ -25,6 +25,7 @@ import android.content.SharedPreferences
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.PorterDuff
 import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.graphics.drawable.BitmapDrawable
@@ -91,6 +92,7 @@ import coil3.request.Disposable
 import coil3.request.ImageRequest
 import coil3.request.allowConversionToBitmap
 import coil3.request.allowHardware
+import coil3.request.crossfade
 import coil3.request.error
 import coil3.size.Scale
 import com.google.android.material.button.MaterialButton
@@ -260,7 +262,7 @@ class FullBottomSheet
     private val bottomSheetFullDuration: TextView
     private val bottomSheetFullPosition: TextView
     private var bottomSheetFullQualityDetails: TextView
-    private val bottomSheetFullCoverGlow: ImageView
+    private val bottomSheetPlayerBackground: ImageView
     private val bottomSheetShuffleButton: MaterialButton
     private val bottomSheetLoopButton: MaterialButton
     private val bottomSheetPlaylistButton: MaterialButton
@@ -288,12 +290,22 @@ class FullBottomSheet
         bottomSheetFullDuration = findViewById(R.id.duration)
         bottomSheetFullSeekBar = findViewById(R.id.slider_squiggly)
         bottomSheetFullSlider = findViewById(R.id.slider_vert)
-        bottomSheetFullCoverGlow = findViewById(R.id.album_cover_glow)
+        bottomSheetPlayerBackground = findViewById(R.id.player_background)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            // Mod: artwork glow (blurred copy behind the cover)
-            bottomSheetFullCoverGlow.setRenderEffect(
-                RenderEffect.createBlurEffect(30f, 30f, Shader.TileMode.CLAMP)
+            // Mod: Apple Music style background - artwork scaled to fill the
+            // screen, heavily blurred and darkened. The gradient overlay in
+            // the layout darkens it further towards the bottom.
+            bottomSheetPlayerBackground.setRenderEffect(
+                RenderEffect.createBlurEffect(100f, 100f, Shader.TileMode.CLAMP)
             )
+            bottomSheetPlayerBackground.setColorFilter(
+                Color.rgb(150, 150, 150), PorterDuff.Mode.MULTIPLY
+            )
+        } else {
+            // No RenderEffect blur before API 31: hide the image so the
+            // dynamic-colour background + gradient overlay is used instead
+            // of a sharp full-screen artwork behind the text.
+            bottomSheetPlayerBackground.visibility = GONE
         }
         bottomSheetShuffleButton = findViewById(R.id.sheet_random)
         bottomSheetLoopButton = findViewById(R.id.sheet_loop)
@@ -1432,9 +1444,11 @@ class FullBottomSheet
                 scale(Scale.FILL)
                 error(R.drawable.ic_default_cover)
             }
-            bottomSheetFullCoverGlow.dispose()
-            bottomSheetFullCoverGlow.loadNoPlaceholder(mediaItem?.mediaMetadata?.artworkUri) {
+            // No dispose() here: keeping the previous drawable lets Coil
+            // crossfade the background instead of snapping to the new artwork.
+            bottomSheetPlayerBackground.loadNoPlaceholder(mediaItem?.mediaMetadata?.artworkUri) {
                 scale(Scale.FILL)
+                crossfade(600)
                 error(R.drawable.ic_default_cover)
             }
             if (DynamicColors.isDynamicColorAvailable() &&
@@ -1453,7 +1467,7 @@ class FullBottomSheet
             updateDuration()
         } else {
             bottomSheetFullCover.dispose()
-            bottomSheetFullCoverGlow.dispose()
+            bottomSheetPlayerBackground.dispose()
         }
     }
 

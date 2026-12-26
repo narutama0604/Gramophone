@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mod: Apple Music style darkening gradient over the blurred artwork
+     background. Lighter at the top so the artwork colour shows through,
+     darker towards the bottom where the controls sit. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="270"
+        android:startColor="#40000000"
+        android:centerColor="#73000000"
+        android:endColor="#C7000000"
+        android:type="linear" />
+</shape>
