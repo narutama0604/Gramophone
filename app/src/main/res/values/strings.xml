@@ -1380,4 +1380,6 @@ supporting local search. This string is displayed in the search bar when using G
     <string name="batch_playing_warning">A song from this album is currently playing. Rewriting files may interrupt playback.</string>
     <string name="batch_writing_status">Writing %1$d / %2$d</string>
     <string name="batch_metadata_summary">Done: wrote %1$d songs · failed %2$d</string>
+    <string name="tag_search_query_hint">Search query (editable)</string>
+    <string name="batch_track_count">%s tracks</string>
 </resources>

@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
@@ -30,6 +31,7 @@ import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.progressindicator.LinearProgressIndicator
+import com.google.android.material.textfield.TextInputEditText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
@@ -72,6 +74,7 @@ class AlbumMetadataBatchFragment : BaseFragment(false) {
     private lateinit var progress: LinearProgressIndicator
     private lateinit var startButton: MaterialButton
     private lateinit var cancelButton: MaterialButton
+    private lateinit var queryInput: TextInputEditText
 
     private var albumTitle: String = ""
     private var albumArtist: String = ""
@@ -116,8 +119,19 @@ class AlbumMetadataBatchFragment : BaseFragment(false) {
         cancelButton = root.findViewById(R.id.button_batch_cancel)
         startButton.text = getString(R.string.batch_search_again)
         startButton.isEnabled = false
-        startButton.setOnClickListener { search() }
+        startButton.setOnClickListener { search(manual = true) }
         cancelButton.setOnClickListener { job?.cancel() }
+        // 手動検索ボックス (歌詞一括と共通レイアウトなのでここでだけ表示)
+        root.findViewById<View>(R.id.batch_search_query_layout).visibility = View.VISIBLE
+        queryInput = root.findViewById(R.id.batch_search_query)
+        queryInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                search(manual = true)
+                true
+            } else {
+                false
+            }
+        }
 
         albumTitle = requireArguments().getString("AlbumTitle").orEmpty()
         albumArtist = requireArguments().getString("AlbumArtist").orEmpty()
@@ -143,34 +157,67 @@ class AlbumMetadataBatchFragment : BaseFragment(false) {
                 albumArtist = rows.firstOrNull()?.item?.mediaMetadata?.albumArtist
                     ?.toString().orEmpty()
             }
+            if (queryInput.text.isNullOrBlank()) {
+                val artistPart = albumArtist.takeUnless {
+                    it.isBlank() || it == "<unknown>" ||
+                        it.contains("unknown", ignoreCase = true) || it.contains("不明")
+                }
+                queryInput.setText(
+                    listOfNotNull(
+                        artistPart,
+                        MetadataSearch.normalizeAlbumName(albumTitle)
+                            .takeIf { it.isNotBlank() },
+                    ).joinToString(" ")
+                )
+            }
             search()
         }
         return root
     }
 
-    private fun search() {
+    private fun search(manual: Boolean = false) {
         if (job?.isActive == true) return
         showingCandidates = true
         candidates = emptyList()
         adapter.notifyDataSetChanged()
         summary.text = getString(R.string.tag_searching)
         setRunning(true)
+        val manualQuery = if (manual) {
+            queryInput.text?.toString()?.trim().orEmpty()
+        } else {
+            ""
+        }
+        // 逆引き用の代表曲 (曲名が取れる最初の曲。先頭のトラック番号は落とす)
+        val representative = rows.firstOrNull {
+            !it.item.mediaMetadata.title.isNullOrBlank()
+        }?.item
+        val representativeTitle = representative?.mediaMetadata?.title?.toString()
+            ?.replace(Regex("""^\d{1,3}[\s.\-_]+"""), "")?.trim().orEmpty()
+        val representativeArtist = representative?.mediaMetadata?.artist
+            ?.toString().orEmpty()
         job = viewLifecycleOwner.lifecycleScope.launch {
-            // アルバム名で検索する (MetadataSearch は曲名+アーティスト前提の
-            // 3ソース検索なので、アルバム名を title として渡す)
             val found = withContext(Dispatchers.IO) {
                 runCatching {
-                    MetadataSearch.search(albumTitle, albumArtist)
+                    if (manualQuery.isNotBlank()) {
+                        MetadataSearch.searchAlbumQuery(manualQuery)
+                    } else {
+                        MetadataSearch.searchAlbum(
+                            albumTitle, albumArtist,
+                            representativeTitle, representativeArtist,
+                        )
+                    }
                 }.onFailure { Log.e(TAG, "search failed", it) }
                     .getOrDefault(emptyList())
             }
             if (view == null) return@launch
-            // アルバムが一致する候補を前に寄せ、アルバム単位で重複を落とす
+            // アルバム名が一致する候補を前に寄せ、アルバム単位で重複を落とす
+            val normalized = MetadataSearch.normalizeAlbumName(albumTitle)
             val seen = mutableSetOf<String>()
             candidates = found
                 .filter { it.album.isNotBlank() }
                 .sortedByDescending {
-                    it.album.equals(albumTitle, ignoreCase = true)
+                    it.album.equals(albumTitle, ignoreCase = true) ||
+                        it.album.equals(normalized, ignoreCase = true)
                 }
                 .filter {
                     seen.add(
@@ -412,7 +459,11 @@ class AlbumMetadataBatchFragment : BaseFragment(false) {
                 titleView.text = candidate.album
                 subtitleView.text = listOf(
                     candidate.albumArtist.ifBlank { candidate.artist },
-                    candidate.year, candidate.genre, candidate.source,
+                    candidate.year, candidate.genre,
+                    candidate.trackCount.takeIf { it.isNotBlank() }
+                        ?.let { getString(R.string.batch_track_count, it) }
+                        .orEmpty(),
+                    candidate.source,
                 ).filter { it.isNotBlank() }.joinToString(" · ")
                 val thumb = candidate.coverThumbUrl
                 if (thumb != null) {

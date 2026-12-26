@@ -36,7 +36,38 @@ object MetadataSearch {
         val discNumber: String,
         val coverThumbUrl: String?,
         val coverFullUrl: String?,
+        // アルバム検索の候補だけ入る (曲検索では空)
+        val trackCount: String = "",
     )
+
+    /**
+     * アルバム名からディスク表記を落とす。
+     * 「海のYeah!! Disc 2」「海のYeah!! [Disc 1]」→「海のYeah!!」
+     */
+    fun normalizeAlbumName(name: String): String {
+        var out = name.trim()
+        // 括弧内のディスク表記 ([Disc 1] / (CD2) など) は場所を問わず落とす
+        out = out.replace(
+            Regex("""[\[(（【]\s*(?:disc|disk|cd)\s*\.?\s*\d+\s*[\])）】]""", RegexOption.IGNORE_CASE),
+            " "
+        )
+        // 末尾のディスク表記 (Disc 2 / - CD2 など) を落とす
+        out = out.replace(
+            Regex("""[\s\-–—_]*\b(?:disc|disk|cd)\s*\.?\s*\d+\s*$""", RegexOption.IGNORE_CASE),
+            ""
+        )
+        out = out.replace(Regex("""\s+"""), " ").trim()
+            .trim('-', '–', '—', '_', ' ')
+        return out.ifBlank { name.trim() }
+    }
+
+    /** 「不明なアーティスト」系のプレースホルダは検索条件に入れない */
+    private fun usableArtist(artist: String): String {
+        val a = artist.trim()
+        return if (a.isBlank() || a == "<unknown>" ||
+            a.contains("unknown", ignoreCase = true) || a.contains("不明")
+        ) "" else a
+    }
 
     fun search(title: String, artist: String): List<Candidate> {
         val query = listOf(artist, title).filter { it.isNotBlank() }.joinToString(" ")
@@ -60,6 +91,112 @@ object MetadataSearch {
                     .joinToString("|") { s -> s.lowercase().replace(Regex("\\s+"), "") }
             )
         }.take(30)
+    }
+
+    /**
+     * 自由文クエリで曲を検索する (手動検索ボックス用)。
+     * MusicBrainz は曲名/アーティストを分けられないので全体検索に投げる。
+     */
+    fun searchQuery(query: String): List<Candidate> {
+        val q = query.trim()
+        if (q.isBlank()) return emptyList()
+        val out = mutableListOf<Candidate>()
+        out += runCatching { searchItunes(q, "JP") }
+            .onFailure { Log.w(TAG, "iTunes JP failed", it) }.getOrDefault(emptyList())
+        if (out.size < 5) {
+            out += runCatching { searchItunes(q, null) }
+                .onFailure { Log.w(TAG, "iTunes failed", it) }.getOrDefault(emptyList())
+        }
+        out += runCatching { searchDeezer(q) }
+            .onFailure { Log.w(TAG, "Deezer failed", it) }.getOrDefault(emptyList())
+        out += runCatching { searchMusicBrainzQuery(q) }
+            .onFailure { Log.w(TAG, "MusicBrainz failed", it) }.getOrDefault(emptyList())
+        val seen = mutableSetOf<String>()
+        return out.filter {
+            seen.add(
+                listOf(it.title, it.artist, it.album)
+                    .joinToString("|") { s -> s.lowercase().replace(Regex("\\s+"), "") }
+            )
+        }.take(30)
+    }
+
+    /**
+     * アルバム専用検索 (魔改造 第3弾の改良)。
+     * 曲検索にアルバム名を投げても当たらないので、iTunes entity=album /
+     * Deezer /search/album / MusicBrainz release 検索を使う。
+     * ディスク表記を落とした名前と元の名前の両方で検索してマージする。
+     * 候補が少なければ代表曲の曲名から逆引きしてアルバム候補を足す。
+     */
+    fun searchAlbum(
+        album: String,
+        artist: String,
+        representativeTitle: String = "",
+        representativeArtist: String = "",
+    ): List<Candidate> {
+        val usable = usableArtist(artist)
+        val normalized = normalizeAlbumName(album)
+        val queries = listOf(normalized, album.trim())
+            .filter { it.isNotBlank() }.distinct()
+            .map { listOf(usable, it).filter { s -> s.isNotBlank() }.joinToString(" ") }
+        val out = mutableListOf<Candidate>()
+        for (query in queries) {
+            out += collectAlbumCandidates(query)
+            // 十分当たったら元の名前での再検索はしない
+            if (out.size >= 5) break
+        }
+        out += runCatching { searchMusicBrainzRelease(normalized, usable) }
+            .onFailure { Log.w(TAG, "MusicBrainz release failed", it) }
+            .getOrDefault(emptyList())
+        var result = dedupeAlbums(out)
+        if (result.size < 3 && representativeTitle.isNotBlank()) {
+            // 曲名からの逆引き: 代表曲が属するアルバムを候補にする
+            val byTrack = runCatching {
+                search(representativeTitle, usableArtist(representativeArtist))
+            }.onFailure { Log.w(TAG, "reverse lookup failed", it) }
+                .getOrDefault(emptyList())
+                .filter { it.album.isNotBlank() }
+                .map { it.copy(title = it.album) }
+            result = dedupeAlbums(result + byTrack)
+        }
+        return result.take(30)
+    }
+
+    /** 自由文クエリでアルバムを検索する (手動検索ボックス用) */
+    fun searchAlbumQuery(query: String): List<Candidate> {
+        val q = query.trim()
+        if (q.isBlank()) return emptyList()
+        val out = mutableListOf<Candidate>()
+        out += collectAlbumCandidates(q)
+        out += runCatching { searchMusicBrainzRelease(q, "") }
+            .onFailure { Log.w(TAG, "MusicBrainz release failed", it) }
+            .getOrDefault(emptyList())
+        return dedupeAlbums(out).take(30)
+    }
+
+    private fun collectAlbumCandidates(query: String): List<Candidate> {
+        val out = mutableListOf<Candidate>()
+        out += runCatching { searchItunesAlbum(query, "JP") }
+            .onFailure { Log.w(TAG, "iTunes album JP failed", it) }
+            .getOrDefault(emptyList())
+        if (out.size < 5) {
+            out += runCatching { searchItunesAlbum(query, null) }
+                .onFailure { Log.w(TAG, "iTunes album failed", it) }
+                .getOrDefault(emptyList())
+        }
+        out += runCatching { searchDeezerAlbum(query) }
+            .onFailure { Log.w(TAG, "Deezer album failed", it) }
+            .getOrDefault(emptyList())
+        return out
+    }
+
+    private fun dedupeAlbums(candidates: List<Candidate>): List<Candidate> {
+        val seen = mutableSetOf<String>()
+        return candidates.filter { it.album.isNotBlank() }.filter {
+            seen.add(
+                listOf(it.album, it.albumArtist.ifBlank { it.artist })
+                    .joinToString("|") { s -> s.lowercase().replace(Regex("\\s+"), "") }
+            )
+        }
     }
 
     /** ジャケット画像をダウンロードする。失敗したら null */
@@ -156,6 +293,141 @@ object MetadataSearch {
                 genre = "",
                 trackNumber = trackInfo?.optString("number").orEmpty(),
                 discNumber = media?.optInt("position", 0)?.takeIf { it > 0 }?.toString().orEmpty(),
+                coverThumbUrl = releaseId?.let {
+                    "https://coverartarchive.org/release/$it/front-250"
+                },
+                coverFullUrl = releaseId?.let {
+                    "https://coverartarchive.org/release/$it/front-1200"
+                },
+            )
+        }
+    }
+
+    private fun searchItunesAlbum(query: String, country: String?): List<Candidate> {
+        val url = buildString {
+            append("https://itunes.apple.com/search?media=music&entity=album&limit=15")
+            if (country != null) append("&country=").append(country)
+            append("&term=").append(enc(query))
+        }
+        val results = JSONObject(get(url)).optJSONArray("results") ?: return emptyList()
+        return (0 until results.length()).mapNotNull { i ->
+            val o = results.optJSONObject(i) ?: return@mapNotNull null
+            val album = o.optString("collectionName")
+            if (album.isBlank()) return@mapNotNull null
+            val artwork = o.optString("artworkUrl100").ifBlank { null }
+            Candidate(
+                source = "iTunes",
+                title = album,
+                artist = o.optString("artistName"),
+                album = album,
+                albumArtist = o.optString("collectionArtistName"),
+                year = o.optString("releaseDate").take(4),
+                genre = o.optString("primaryGenreName"),
+                trackNumber = "",
+                discNumber = "",
+                coverThumbUrl = artwork,
+                coverFullUrl = artwork?.replace("100x100bb", "600x600bb"),
+                trackCount = o.optInt("trackCount", 0).takeIf { it > 0 }
+                    ?.toString().orEmpty(),
+            )
+        }
+    }
+
+    private fun searchDeezerAlbum(query: String): List<Candidate> {
+        val data = JSONObject(
+            get("https://api.deezer.com/search/album?limit=15&q=" + enc(query))
+        ).optJSONArray("data") ?: return emptyList()
+        return (0 until data.length()).mapNotNull { i ->
+            val o = data.optJSONObject(i) ?: return@mapNotNull null
+            val album = o.optString("title")
+            if (album.isBlank()) return@mapNotNull null
+            Candidate(
+                source = "Deezer",
+                title = album,
+                artist = o.optJSONObject("artist")?.optString("name").orEmpty(),
+                album = album,
+                albumArtist = "",
+                year = o.optString("release_date").take(4),
+                genre = "",
+                trackNumber = "",
+                discNumber = "",
+                coverThumbUrl = o.optString("cover_medium").ifBlank { null },
+                coverFullUrl = o.optString("cover_xl").ifBlank { null }
+                    ?: o.optString("cover_big").ifBlank { null },
+                trackCount = o.optInt("nb_tracks", 0).takeIf { it > 0 }
+                    ?.toString().orEmpty(),
+            )
+        }
+    }
+
+    private fun searchMusicBrainzRelease(album: String, artist: String): List<Candidate> {
+        if (album.isBlank()) return emptyList()
+        val lucene = buildString {
+            append("release:\"").append(album.replace("\"", "")).append('"')
+            if (artist.isNotBlank()) {
+                append(" AND artist:\"").append(artist.replace("\"", "")).append('"')
+            }
+        }
+        val url = "https://musicbrainz.org/ws/2/release/?fmt=json&limit=10&query=" +
+            enc(lucene)
+        val releases = JSONObject(get(url)).optJSONArray("releases") ?: return emptyList()
+        return (0 until releases.length()).mapNotNull { i ->
+            val o = releases.optJSONObject(i) ?: return@mapNotNull null
+            val title = o.optString("title")
+            if (title.isBlank()) return@mapNotNull null
+            val credit = o.optJSONArray("artist-credit")?.optJSONObject(0)
+            val releaseId = o.optString("id").ifBlank { null }
+            val media = o.optJSONArray("media")
+            var tracks = 0
+            if (media != null) {
+                for (m in 0 until media.length()) {
+                    tracks += media.optJSONObject(m)?.optInt("track-count", 0) ?: 0
+                }
+            }
+            Candidate(
+                source = "MusicBrainz",
+                title = title,
+                artist = credit?.optString("name").orEmpty(),
+                album = title,
+                albumArtist = "",
+                year = o.optString("date").take(4),
+                genre = "",
+                trackNumber = "",
+                discNumber = "",
+                coverThumbUrl = releaseId?.let {
+                    "https://coverartarchive.org/release/$it/front-250"
+                },
+                coverFullUrl = releaseId?.let {
+                    "https://coverartarchive.org/release/$it/front-1200"
+                },
+                trackCount = tracks.takeIf { it > 0 }?.toString().orEmpty(),
+            )
+        }
+    }
+
+    private fun searchMusicBrainzQuery(query: String): List<Candidate> {
+        val url = "https://musicbrainz.org/ws/2/recording/?fmt=json&limit=10&query=" +
+            enc(query)
+        val recordings = JSONObject(get(url)).optJSONArray("recordings")
+            ?: return emptyList()
+        return (0 until recordings.length()).mapNotNull { i ->
+            val o = recordings.optJSONObject(i) ?: return@mapNotNull null
+            val track = o.optString("title")
+            if (track.isBlank()) return@mapNotNull null
+            val credit = o.optJSONArray("artist-credit")?.optJSONObject(0)
+            val release = o.optJSONArray("releases")?.optJSONObject(0)
+            val releaseId = release?.optString("id")?.ifBlank { null }
+            Candidate(
+                source = "MusicBrainz",
+                title = track,
+                artist = credit?.optString("name").orEmpty(),
+                album = release?.optString("title").orEmpty(),
+                albumArtist = "",
+                year = (release?.optString("date")
+                    ?: o.optString("first-release-date")).take(4),
+                genre = "",
+                trackNumber = "",
+                discNumber = "",
                 coverThumbUrl = releaseId?.let {
                     "https://coverartarchive.org/release/$it/front-250"
                 },

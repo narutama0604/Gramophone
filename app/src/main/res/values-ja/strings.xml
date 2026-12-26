@@ -588,6 +588,8 @@
     <string name="batch_playing_warning">このアルバムの曲が再生中です。ファイルを書き換えると再生が途切れる場合があります。</string>
     <string name="batch_writing_status">書き込み中 %1$d / %2$d</string>
     <string name="batch_metadata_summary">完了: %1$d曲に書き込み · 失敗%2$d曲</string>
+    <string name="tag_search_query_hint">検索クエリ（書き換え可）</string>
+    <string name="batch_track_count">%s曲</string>
     <string name="mq_unpin_queue">キューのピン留めを解除</string>
     <string name="mq_pin_queue">キューをピン留め</string>
 </resources>

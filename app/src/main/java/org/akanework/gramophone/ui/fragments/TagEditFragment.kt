@@ -66,6 +66,7 @@ class TagEditFragment : BaseFragment(false) {
 
     private lateinit var coverView: ImageView
     private lateinit var lyricsStatus: TextView
+    private lateinit var searchQueryInput: TextInputEditText
     private val fields = mutableMapOf<TagEditor.Field, TextInputEditText>()
 
     // ジャケットの保留中変更: pictureChanged=false なら触らない
@@ -160,6 +161,15 @@ class TagEditFragment : BaseFragment(false) {
                 pictureChanged = true
                 showCover(null)
             }
+        searchQueryInput = rootView.findViewById(R.id.field_search_query)
+        searchQueryInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) {
+                searchOnline()
+                true
+            } else {
+                false
+            }
+        }
         rootView.findViewById<MaterialButton>(R.id.button_search_online)
             .setOnClickListener { searchOnline() }
         rootView.findViewById<MaterialButton>(R.id.button_embed_lyrics)
@@ -198,6 +208,7 @@ class TagEditFragment : BaseFragment(false) {
                     toast(R.string.tag_read_failed)
                     // MediaStore の情報だけでもフォームに出す
                     fillFromMediaItem()
+                    prefillSearchQuery()
                     updateLyricsStatus()
                     return@withContext
                 }
@@ -207,6 +218,7 @@ class TagEditFragment : BaseFragment(false) {
                     edit.setText(if (field == TagEditor.Field.DATE) value.take(4) else value)
                 }
                 if (fields[TagEditor.Field.TITLE]?.text.isNullOrBlank()) fillFromMediaItem()
+                prefillSearchQuery()
                 showCover(data.picture)
                 updateLyricsStatus()
             }
@@ -337,16 +349,41 @@ class TagEditFragment : BaseFragment(false) {
         }
     }
 
+    /** 検索ボックスが空なら曲名+アーティストで初期化する */
+    private fun prefillSearchQuery() {
+        if (!searchQueryInput.text.isNullOrBlank()) return
+        val title = fields[TagEditor.Field.TITLE]?.text?.toString()?.trim().orEmpty()
+            .ifBlank { mediaItem.getFile()?.nameWithoutExtension.orEmpty() }
+        val artist = fields[TagEditor.Field.ARTIST]?.text?.toString()?.trim().orEmpty()
+            .takeUnless {
+                it == "<unknown>" || it.contains("unknown", ignoreCase = true) ||
+                    it.contains("不明")
+            }.orEmpty()
+        searchQueryInput.setText(
+            listOf(artist, title).filter { it.isNotBlank() }.joinToString(" ")
+        )
+    }
+
     private fun searchOnline() {
         if (busy || !ready) return
         val title = fields[TagEditor.Field.TITLE]?.text?.toString()?.trim().orEmpty()
             .ifBlank { mediaItem.getFile()?.nameWithoutExtension.orEmpty() }
         val artist = fields[TagEditor.Field.ARTIST]?.text?.toString()?.trim().orEmpty()
+        val query = searchQueryInput.text?.toString()?.trim().orEmpty()
+        val defaultQuery = listOf(artist, title)
+            .filter { it.isNotBlank() }.joinToString(" ")
         setBusy(true)
         toast(R.string.tag_searching)
         CoroutineScope(Dispatchers.IO).launch {
-            val candidates = runCatching { MetadataSearch.search(title, artist) }
-                .getOrDefault(emptyList())
+            // ボックスが初期値のままなら曲名/アーティストを分けた精度の高い検索、
+            // 書き換えられていたら自由文クエリとして検索する
+            val candidates = runCatching {
+                if (query.isBlank() || query == defaultQuery) {
+                    MetadataSearch.search(title, artist)
+                } else {
+                    MetadataSearch.searchQuery(query)
+                }
+            }.getOrDefault(emptyList())
             withContext(Dispatchers.Main) {
                 setBusy(false)
                 if (candidates.isEmpty()) {
