@@ -50,13 +50,19 @@ object OnlineLyrics {
      * 見つからない・失敗した場合は null (呼び出し側は無言で諦める)。
      * ネットワークを使うので IO スレッドから呼ぶこと。
      */
-    fun fetchAndSave(context: Context, musicFile: File?, query: LyricsQuery): String? {
+    fun fetchAndSave(
+        context: Context,
+        musicFile: File?,
+        query: LyricsQuery,
+        force: Boolean = false,
+    ): String? {
         if (query.title.isBlank()) return null
         val key = cacheKey(musicFile, query)
         val dir = cacheDir(context)
         val missFile = File(dir, key + ".miss")
         try {
-            if (missFile.isFile) {
+            // force は手動一括取得用: 7 日間の再試行抑制を無視する
+            if (!force && missFile.isFile) {
                 val at = missFile.readText().trim().toLongOrNull() ?: 0L
                 if (System.currentTimeMillis() - at < MISS_RETRY_MS) return null
             }

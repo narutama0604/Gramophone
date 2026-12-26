@@ -26,6 +26,14 @@
         android:id="@+id/edit_tags"
         android:title="@string/edit_tags" />
     <item
+        android:id="@+id/batch_lyrics"
+        android:title="@string/batch_lyrics_title"
+        android:visible="false" />
+    <item
+        android:id="@+id/batch_metadata"
+        android:title="@string/batch_metadata_title"
+        android:visible="false" />
+    <item
         android:id="@+id/delete"
         android:title="@string/delete" />
     <item

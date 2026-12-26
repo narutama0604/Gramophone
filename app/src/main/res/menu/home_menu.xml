@@ -31,4 +31,9 @@
         android:icon="@drawable/ic_settings"
         android:title="@string/home_menu_settings"
         app:showAsAction="never" />
+    <item
+        android:id="@+id/library_tools"
+        android:icon="@drawable/ic_album"
+        android:title="@string/library_tools"
+        app:showAsAction="never" />
 </menu>

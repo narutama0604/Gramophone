@@ -53,7 +53,7 @@ object TagEditor {
     }
 
     /** 現在のタグと埋め込みジャケットを読む。読めなければ null */
-    fun read(context: Context, uri: Uri): TagData? {
+    fun read(context: Context, uri: Uri, readPictures: Boolean = true): TagData? {
         val pfd = try {
             context.contentResolver.openFileDescriptor(uri, "r")
         } catch (e: Exception) {
@@ -61,7 +61,7 @@ object TagEditor {
             null
         } ?: return null
         return pfd.use {
-            val metadata = TagLib.getMetadata(it.dup().detachFd(), readPictures = true)
+            val metadata = TagLib.getMetadata(it.dup().detachFd(), readPictures = readPictures)
                 ?: return null
             val values = Field.entries.associateWith { field ->
                 metadata.propertyMap[field.key]?.firstOrNull().orEmpty()

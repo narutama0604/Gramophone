@@ -191,6 +191,10 @@ class ViewPagerFragment : BaseFragment(true) {
                     activity.startActivity(Intent(activity, MainSettingsActivity::class.java))
                 }
 
+                R.id.library_tools -> {
+                    activity.startFragment(LibraryToolsFragment())
+                }
+
                 R.id.shuffle -> {
                     ShortcutManagerCompat.reportShortcutUsed(requireContext(), "shuffle_all")
                     val controller = activity.getPlayer()

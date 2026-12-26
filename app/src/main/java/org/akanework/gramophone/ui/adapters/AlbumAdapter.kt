@@ -31,6 +31,8 @@ import org.akanework.gramophone.R
 import org.akanework.gramophone.logic.getFile
 import org.akanework.gramophone.logic.requireMediaStoreId
 import org.akanework.gramophone.ui.MainActivity
+import org.akanework.gramophone.ui.fragments.AlbumLyricsBatchFragment
+import org.akanework.gramophone.ui.fragments.AlbumMetadataBatchFragment
 import org.akanework.gramophone.ui.fragments.GeneralSubFragment
 import uk.akane.libphonograph.items.Album
 import uk.akane.libphonograph.manipulator.ItemManipulator
@@ -77,6 +79,7 @@ class AlbumAdapter(
         popupMenu.menu.iterator().forEach {
             it.isVisible = it.itemId == R.id.play_next || it.itemId == R.id.add_to_queue
                     || it.itemId == R.id.delete
+                    || it.itemId == R.id.batch_lyrics || it.itemId == R.id.batch_metadata
         }
         popupMenu.setOnMenuItemClickListener { it1 ->
             when (it1.itemId) {
@@ -93,6 +96,28 @@ class AlbumAdapter(
                     mediaController?.addMediaItems(
                         item.songList,
                     )
+                }
+
+                R.id.batch_lyrics -> {
+                    mainActivity.startFragment(AlbumLyricsBatchFragment()) {
+                        putStringArrayList(
+                            "SongIds",
+                            ArrayList(item.songList.map { it.mediaId })
+                        )
+                        putString("AlbumTitle", item.title.orEmpty())
+                        putString("AlbumArtist", item.albumArtist.orEmpty())
+                    }
+                }
+
+                R.id.batch_metadata -> {
+                    mainActivity.startFragment(AlbumMetadataBatchFragment()) {
+                        putStringArrayList(
+                            "SongIds",
+                            ArrayList(item.songList.map { it.mediaId })
+                        )
+                        putString("AlbumTitle", item.title.orEmpty())
+                        putString("AlbumArtist", item.albumArtist.orEmpty())
+                    }
                 }
 
                 R.id.delete -> {
