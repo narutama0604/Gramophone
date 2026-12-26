@@ -66,7 +66,7 @@ object AlbumBatch {
     }
 
     /** 書き込み後に MediaStore 再スキャン + ライブラリ更新で一覧へ反映する */
-    fun refreshLibrary(context: Context, items: List<MediaItem>) {
+    suspend fun refreshLibrary(context: Context, items: List<MediaItem>) {
         val paths = items.mapNotNull { it.getFile()?.path }.toTypedArray()
         if (paths.isNotEmpty()) {
             MediaScannerConnection.scanFile(context, paths, null, null)
