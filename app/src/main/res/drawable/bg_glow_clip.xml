@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mod: rounded clip outline for the artwork glow.
+     Radius = cover corner radius (22dp) + glow overhang (12dp). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="34dp" />
+    <solid android:color="@android:color/transparent" />
+</shape>

@@ -1531,16 +1531,6 @@ class FullBottomSheet
         }
     }
 
-    // Mod: cover (and its glow) shrink slightly while paused, Apple Music style
-    private fun animateCoverScale(playing: Boolean) {
-        val target = if (playing) 1f else 0.92f
-        for (view in listOf<View>(bottomSheetFullCoverFrame, bottomSheetFullCoverGlow)) {
-            if (view.scaleX != target) {
-                view.animate().scaleX(target).scaleY(target).setDuration(350).start()
-            }
-        }
-    }
-
     override fun onIsPlayingChanged(isPlaying: Boolean) {
         onPlaybackStateChanged(instance?.playbackState ?: Player.STATE_IDLE)
     }
@@ -1567,7 +1557,6 @@ class FullBottomSheet
                 handler.postDelayed(positionRunnable, SLIDER_UPDATE_INTERVAL)
             }
             bottomSheetFullCover.startRotation()
-            animateCoverScale(true)
         } else if (playbackState != Player.STATE_BUFFERING) {
             if (bottomSheetFullControllerButton.getTag(R.id.play_next) as Int? != 2) {
                 bottomSheetFullControllerButton.icon =
@@ -1581,7 +1570,6 @@ class FullBottomSheet
                 bottomSheetFullControllerButton.background.startAnimation()
                 bottomSheetFullControllerButton.setTag(R.id.play_next, 2)
                 bottomSheetFullCover.stopRotation()
-                animateCoverScale(false)
             }
             if (!isUserTracking) {
                 progressDrawable.animate = false
