@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mod (Expressive batch 2): floating mini player card, 20dp corners.
+     PlayerBottomSheet wraps this in an InsetDrawable with the
+     floating margins + system insets. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="20dp" />
+    <solid android:color="?attr/colorSurfaceContainerHigh" />
+</shape>

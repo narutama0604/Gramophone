@@ -22,7 +22,6 @@ import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.progressindicator.LinearProgressIndicator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -48,7 +47,7 @@ class LibraryToolsFragment : BaseFragment(false) {
     private val rows = mutableListOf<Row>()
     private lateinit var adapter: RecyclerView.Adapter<*>
     private lateinit var summary: TextView
-    private lateinit var progress: LinearProgressIndicator
+    private lateinit var progress: org.akanework.gramophone.ui.components.WavyProgressView
 
     override fun onCreateView(
         inflater: LayoutInflater,

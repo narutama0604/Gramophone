@@ -91,15 +91,15 @@
 
         </LinearLayout>
 
-        <com.google.android.material.progressindicator.LinearProgressIndicator
+        <!-- Mod (Expressive batch 2): wavy progress (SquigglyProgress) -->
+        <org.akanework.gramophone.ui.components.WavyProgressView
             android:id="@+id/batch_progress"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="14dp"
             android:layout_marginStart="24dp"
             android:layout_marginTop="12dp"
             android:layout_marginEnd="24dp"
-            android:visibility="gone"
-            app:trackCornerRadius="2dp" />
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/batch_summary"

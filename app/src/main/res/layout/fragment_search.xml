@@ -13,39 +13,37 @@
         android:stateListAnimator="@null"
         app:liftOnScroll="false">
 
-        <LinearLayout
-            android:id="@+id/topAppBar"
+        <!-- Mod (Expressive batch 2): Material SearchBar (pill,
+             surfaceContainerHigh) as the container. SearchView is not
+             used: this screen always shows the result list below, and
+             SearchView is an overlay flow that would need the list
+             moved inside it. The EditText lives inside the SearchBar
+             so the existing input/keyboard handling is unchanged. -->
+        <com.google.android.material.search.SearchBar
+            android:id="@+id/search_bar"
             android:layout_width="match_parent"
-            android:layout_height="64dp"
-            android:layout_marginStart="4dp"
-            android:layout_marginEnd="24dp">
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/return_button"
-                android:layout_width="64dp"
-                android:layout_height="64dp"
-                android:backgroundTint="@android:color/transparent"
-                android:contentDescription="@string/back"
-                app:icon="@drawable/ic_arrow_back"
-                app:iconGravity="textStart"
-                app:iconPadding="8dp"
-                app:iconSize="24dp"
-                app:iconTint="?attr/colorOnSurface" />
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:layout_marginTop="8dp"
+            android:layout_marginEnd="16dp"
+            android:layout_marginBottom="8dp"
+            app:navigationContentDescription="@string/back"
+            app:navigationIcon="@drawable/ic_arrow_back">
 
             <EditText
                 android:id="@+id/edit_text"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_gravity="center_vertical"
                 android:autofillHints=""
-                android:backgroundTint="@android:color/transparent"
+                android:background="@android:color/transparent"
                 android:hint="@string/search"
                 android:inputType="text"
                 android:singleLine="true"
+                android:textColor="?attr/colorOnSurface"
                 android:textColorHint="?attr/colorOnSurfaceVariant"
-                android:textSize="20sp" />
+                android:textSize="16sp" />
 
-        </LinearLayout>
+        </com.google.android.material.search.SearchBar>
     </com.google.android.material.appbar.AppBarLayout>
 
     <include

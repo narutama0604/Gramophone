@@ -30,7 +30,6 @@ import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.textfield.TextInputEditText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -67,11 +66,13 @@ class AlbumMetadataBatchFragment : BaseFragment(false) {
     private val rows = mutableListOf<Row>()
     private var candidates: List<MetadataSearch.Candidate> = emptyList()
     private var showingCandidates = true
+    // Mod (Expressive batch 2): selected candidate card state
+    private var selectedCandidate = -1
 
     private lateinit var adapter: RecyclerView.Adapter<*>
     private lateinit var subtitle: TextView
     private lateinit var summary: TextView
-    private lateinit var progress: LinearProgressIndicator
+    private lateinit var progress: org.akanework.gramophone.ui.components.WavyProgressView
     private lateinit var startButton: MaterialButton
     private lateinit var cancelButton: MaterialButton
     private lateinit var queryInput: TextInputEditText
@@ -179,9 +180,11 @@ class AlbumMetadataBatchFragment : BaseFragment(false) {
         if (job?.isActive == true) return
         showingCandidates = true
         candidates = emptyList()
+        selectedCandidate = -1
         adapter.notifyDataSetChanged()
         summary.text = getString(R.string.tag_searching)
         setRunning(true)
+        progress.isIndeterminate = true
         val manualQuery = if (manual) {
             queryInput.text?.toString()?.trim().orEmpty()
         } else {
@@ -475,7 +478,16 @@ class AlbumMetadataBatchFragment : BaseFragment(false) {
                 } else {
                     cover.setImageResource(R.drawable.ic_default_cover)
                 }
-                holder.itemView.setOnClickListener { onCandidatePicked(candidate) }
+                applyCandidateCardState(holder.itemView, position == selectedCandidate)
+                holder.itemView.setOnClickListener {
+                    val previous = selectedCandidate
+                    selectedCandidate = position
+                    if (previous >= 0 && previous != position) {
+                        adapter.notifyItemChanged(previous)
+                    }
+                    adapter.notifyItemChanged(position)
+                    onCandidatePicked(candidate)
+                }
             } else {
                 val row = rows[position]
                 val meta = row.item.mediaMetadata
@@ -494,8 +506,48 @@ class AlbumMetadataBatchFragment : BaseFragment(false) {
                 } else {
                     cover.setImageResource(R.drawable.ic_default_cover)
                 }
+                applyCandidateCardState(holder.itemView, false)
                 holder.itemView.setOnClickListener(null)
             }
+        }
+    }
+
+    /**
+     * Mod (Expressive batch 2): selected candidate gets a larger
+     * corner radius and the secondary container color; unselected
+     * cards return to the default radius/container. Radius animates
+     * so the shape change is visible.
+     */
+    private fun applyCandidateCardState(itemView: View, selected: Boolean) {
+        val card = itemView as? com.google.android.material.card.MaterialCardView
+            ?: return
+        val density = resources.displayMetrics.density
+        val targetRadius = (if (selected) 28f else 16f) * density
+        if (card.radius != targetRadius) {
+            android.animation.ValueAnimator.ofFloat(card.radius, targetRadius)
+                .apply {
+                    duration = 200
+                    addUpdateListener { card.radius = it.animatedValue as Float }
+                    start()
+                }
+        }
+        card.setCardBackgroundColor(
+            com.google.android.material.color.MaterialColors.getColor(
+                card,
+                if (selected) {
+                    com.google.android.material.R.attr.colorSecondaryContainer
+                } else {
+                    com.google.android.material.R.attr.colorSurfaceContainerLow
+                },
+            )
+        )
+        card.strokeWidth = if (selected) (1.5f * density).toInt() else 0
+        if (selected) {
+            card.strokeColor =
+                com.google.android.material.color.MaterialColors.getColor(
+                    card,
+                    com.google.android.material.R.attr.colorPrimary,
+                )
         }
     }
 

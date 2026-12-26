@@ -117,6 +117,11 @@
 
     <style name="TabTextAppearance" parent="Base.TabTextAppearance" />
 
+    <style name="ShapeAppearance.BatchRowCover" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">12dp</item>
+    </style>
+
     <style name="BottomPlayerCornerShape">
         <item name="cornerSize">0dp</item>
     </style>

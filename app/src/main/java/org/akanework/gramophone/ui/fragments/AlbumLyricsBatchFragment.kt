@@ -29,7 +29,6 @@ import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.checkbox.MaterialCheckBox
-import com.google.android.material.progressindicator.LinearProgressIndicator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -65,7 +64,7 @@ class AlbumLyricsBatchFragment : BaseFragment(false) {
     private lateinit var adapter: RecyclerView.Adapter<*>
     private lateinit var subtitle: TextView
     private lateinit var summary: TextView
-    private lateinit var progress: LinearProgressIndicator
+    private lateinit var progress: org.akanework.gramophone.ui.components.WavyProgressView
     private lateinit var startButton: MaterialButton
     private lateinit var cancelButton: MaterialButton
     private lateinit var embedCheckbox: MaterialCheckBox

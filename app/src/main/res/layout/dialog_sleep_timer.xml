@@ -1,19 +1,46 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Mod (Expressive batch 2): minutes are picked with
+     MaterialButtonToggleGroup chip rows (single selection across
+     rows, synced in FullBottomSheet) instead of a plain ListView.
+     The groups are filled programmatically. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:padding="16dp">
+    android:paddingStart="24dp"
+    android:paddingTop="16dp"
+    android:paddingEnd="24dp">
 
-    <ListView
-        android:id="@+id/listView"
+    <com.google.android.material.button.MaterialButtonToggleGroup
+        android:id="@+id/timer_group_1"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1" />
+        android:layout_height="wrap_content"
+        app:selectionRequired="true"
+        app:singleSelection="true" />
 
-    <CheckBox
+    <com.google.android.material.button.MaterialButtonToggleGroup
+        android:id="@+id/timer_group_2"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        app:selectionRequired="true"
+        app:singleSelection="true" />
+
+    <com.google.android.material.button.MaterialButtonToggleGroup
+        android:id="@+id/timer_group_3"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        app:selectionRequired="true"
+        app:singleSelection="true" />
+
+    <com.google.android.material.button.MaterialButton
         android:id="@+id/checkBox"
+        style="@style/Widget.Material3.Button.OutlinedButton"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:checkable="true"
         android:text="@string/timer_eos" />
 </LinearLayout>

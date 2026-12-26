@@ -4,17 +4,20 @@
     android:layout_height="wrap_content"
     android:orientation="vertical"
     android:paddingTop="16dp"
-    android:paddingHorizontal="16dp">
+    android:paddingHorizontal="24dp">
 
     <TextView
         android:id="@+id/textView"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:padding="8dp" />
+        android:paddingBottom="8dp" />
 
-    <CheckBox
+    <!-- Mod (Expressive batch 2): EOS toggle as a checkable chip -->
+    <com.google.android.material.button.MaterialButton
         android:id="@+id/checkBox"
+        style="@style/Widget.Material3.Button.OutlinedButton"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:checkable="true"
         android:text="@string/timer_eos" />
 </LinearLayout>

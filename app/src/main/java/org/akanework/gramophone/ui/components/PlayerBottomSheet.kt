@@ -26,11 +26,13 @@ import android.os.Handler
 import android.os.Looper
 import android.util.AttributeSet
 import android.view.View
+import android.graphics.drawable.InsetDrawable
 import android.view.WindowInsets
 import android.widget.FrameLayout
 import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedCallback
 import androidx.core.graphics.Insets
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnLayout
@@ -52,6 +54,7 @@ import kotlinx.coroutines.launch
 import org.akanework.gramophone.BuildConfig
 import org.akanework.gramophone.R
 import org.akanework.gramophone.logic.clone
+import org.akanework.gramophone.logic.dpToPx
 import org.akanework.gramophone.logic.fadOutAnimation
 import org.akanework.gramophone.logic.ui.MyBottomSheetBehavior
 import org.akanework.gramophone.ui.MainActivity
@@ -342,7 +345,24 @@ class PlayerBottomSheet private constructor(
         // fullPlayer should extend into system bars AND display cutout. previewPlayer can't use
         // fitsSystemWindows because it doesn't want top padding from status bar.
         // We have to do it manually, duh.
-        previewPlayer.setPadding(myInsets.left, 0, myInsets.right, myInsets.bottom)
+        // Mod (Expressive batch 2): floating mini player. The
+        // preview is a rounded card (20dp, bg_preview_player)
+        // inset by floating margins + system insets; padding
+        // matches the background inset so peek height and the
+        // fragment bottom padding include the float gap, and the
+        // sheet itself is transparent (see activity_main.xml).
+        val floatH = 12.dpToPx(context)
+        val floatTop = 4.dpToPx(context)
+        val floatBottom = 8.dpToPx(context)
+        previewPlayer.setPadding(
+            myInsets.left + floatH, floatTop,
+            myInsets.right + floatH, myInsets.bottom + floatBottom
+        )
+        previewPlayer.background = InsetDrawable(
+            ContextCompat.getDrawable(context, R.drawable.bg_preview_player),
+            myInsets.left + floatH, floatTop,
+            myInsets.right + floatH, myInsets.bottom + floatBottom
+        )
         // Let fullPlayer handle insets itself (and discard result as it's irrelevant to hierarchy)
         ViewCompat.dispatchApplyWindowInsets(fullPlayer, insets.clone())
         // Same for lyrics view

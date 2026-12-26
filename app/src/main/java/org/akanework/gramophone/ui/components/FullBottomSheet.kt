@@ -31,6 +31,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Parcelable
+import android.text.TextUtils
 import android.text.format.DateFormat
 import android.util.AttributeSet
 import android.view.AbsSavedState
@@ -41,12 +42,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewPropertyAnimator
 import android.view.WindowInsets
-import android.widget.AdapterView
-import android.widget.ArrayAdapter
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.ListView
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.activity.viewModels
@@ -92,6 +89,7 @@ import coil3.request.allowHardware
 import coil3.request.error
 import coil3.size.Scale
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.color.DynamicColors
@@ -425,45 +423,88 @@ class FullBottomSheet
                     .setPositiveButton(android.R.string.ok) { _, _ -> }
                     .show()
                 dialog.findViewById<TextView>(R.id.textView)!!.text = currentText
-                dialog.findViewById<CheckBox>(R.id.checkBox)!!.let {
+                dialog.findViewById<MaterialButton>(R.id.checkBox)!!.let {
                     if (t!!.first == null) {
                         it.visibility = GONE
                     } else {
                         it.isChecked = t.second
-                        it.setOnCheckedChangeListener { _, value ->
+                        it.addOnCheckedChangeListener { _, value ->
                             val newTime = instance?.getTimer()
                             instance?.setTimer(newTime?.first ?: 0, value)
                         }
                     }
                 }
             } else {
+                // Mod (Expressive batch 2): chip rows
+                // (MaterialButtonToggleGroup, single selection synced
+                // across rows) + OK to apply, instead of a ListView
+                // that applied on tap. -1 = custom minutes ("Other").
                 val dialog = MaterialAlertDialogBuilder(wrappedContext ?: context)
                     .setTitle(R.string.timer)
                     .setView(R.layout.dialog_sleep_timer)
                     .setNegativeButton(android.R.string.cancel) { _, _ -> }
+                    .setPositiveButton(android.R.string.ok) { _, _ -> }
                     .show()
-                val lv = dialog.findViewById<ListView>(R.id.listView)!!
-                val checkbox = dialog.findViewById<CheckBox>(R.id.checkBox)!!
-                checkbox.isChecked = prefs.getBooleanStrict("lastTimerEos", false)
-                val minutes = listOf(0, 1, 3, 5, 10, 15, 20, 30, 45, 60, 90)
-                val items = minutes.map {
-                    if (it > 0)
-                        context.resources.getQuantityString(
-                            R.plurals.minutes, it,
-                            it
-                        )
-                    else
-                        context.resources.getString(R.string.timer_end_of_this_song)
-                } + context.resources.getString(R.string.other)
-                lv.adapter = ArrayAdapter(
-                    context, android.R.layout.simple_list_item_1,
-                    items
+                val eosChip = dialog.findViewById<MaterialButton>(R.id.checkBox)!!
+                eosChip.isChecked = prefs.getBooleanStrict("lastTimerEos", false)
+                val okButton = dialog.getButton(DialogInterface.BUTTON_POSITIVE)
+                okButton.isEnabled = false
+                var selected: Int? = null
+                val rows: List<List<Int>> = listOf(
+                    listOf(0, 1, 3, 5),
+                    listOf(10, 15, 20, 30),
+                    listOf(45, 60, 90, -1),
                 )
-                lv.onItemClickListener = AdapterView.OnItemClickListener { _, _, position, _ ->
+                val groups = listOf(
+                    dialog.findViewById<MaterialButtonToggleGroup>(R.id.timer_group_1)!!,
+                    dialog.findViewById<MaterialButtonToggleGroup>(R.id.timer_group_2)!!,
+                    dialog.findViewById<MaterialButtonToggleGroup>(R.id.timer_group_3)!!,
+                )
+                val chipContext = wrappedContext ?: context
+                for ((rowIndex, row) in rows.withIndex()) {
+                    val group = groups[rowIndex]
+                    for (minutes in row) {
+                        val chip = MaterialButton(
+                            chipContext, null,
+                            com.google.android.material.R.attr.materialButtonOutlinedStyle
+                        ).apply {
+                            id = View.generateViewId()
+                            isCheckable = true
+                            maxLines = 1
+                            ellipsize = TextUtils.TruncateAt.END
+                            tag = minutes
+                            text = when {
+                                minutes > 0 -> context.resources.getQuantityString(
+                                    R.plurals.minutes, minutes, minutes
+                                )
+                                minutes == 0 -> context.resources.getString(
+                                    R.string.timer_end_of_this_song
+                                )
+                                else -> context.resources.getString(R.string.other)
+                            }
+                            layoutParams = MaterialButtonToggleGroup.LayoutParams(
+                                0, ViewGroup.LayoutParams.WRAP_CONTENT,
+                                // "End of this song" gets a wider segment
+                                if (minutes == 0) 1.8f else 1f
+                            )
+                        }
+                        group.addView(chip)
+                    }
+                    group.addOnButtonCheckedListener { g, checkedId, isChecked ->
+                        if (isChecked) {
+                            groups.filter { it !== g }.forEach { it.clearChecked() }
+                            selected =
+                                g.findViewById<MaterialButton>(checkedId)?.tag as? Int
+                            okButton.isEnabled = selected != null
+                        }
+                    }
+                }
+                okButton.setOnClickListener {
+                    val sel = selected ?: return@setOnClickListener
                     dialog.dismiss()
-                    if (position == minutes.size) {
+                    if (sel == -1) {
                         lateinit var et: EditText
-                        lateinit var cb: CheckBox
+                        lateinit var cb: MaterialButton
                         // TODO find out why wrapped context does not work
                         val dialog2 = MaterialAlertDialogBuilder(context)
                             .setTitle(R.string.timer)
@@ -491,10 +532,10 @@ class FullBottomSheet
                             }
                         }
                         cb = dialog2.findViewById(R.id.checkBox)!!
-                        cb.isChecked = checkbox.isChecked
+                        cb.isChecked = eosChip.isChecked
                     } else {
-                        val duration = minutes[position] * 60 * 1000
-                        val eos = duration == 0 || checkbox.isChecked
+                        val duration = sel * 60 * 1000
+                        val eos = duration == 0 || eosChip.isChecked
                         instance?.setTimer(duration, eos)
                     }
                 }
