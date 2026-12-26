@@ -25,6 +25,8 @@ import android.content.SharedPreferences
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.RenderEffect
+import android.graphics.Shader
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
@@ -44,6 +46,7 @@ import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.SeekBar
@@ -257,7 +260,7 @@ class FullBottomSheet
     private val bottomSheetFullDuration: TextView
     private val bottomSheetFullPosition: TextView
     private var bottomSheetFullQualityDetails: TextView
-    private val bottomSheetFullSlideUpButton: MaterialButton
+    private val bottomSheetFullCoverGlow: ImageView
     private val bottomSheetShuffleButton: MaterialButton
     private val bottomSheetLoopButton: MaterialButton
     private val bottomSheetPlaylistButton: MaterialButton
@@ -285,7 +288,13 @@ class FullBottomSheet
         bottomSheetFullDuration = findViewById(R.id.duration)
         bottomSheetFullSeekBar = findViewById(R.id.slider_squiggly)
         bottomSheetFullSlider = findViewById(R.id.slider_vert)
-        bottomSheetFullSlideUpButton = findViewById(R.id.slide_down)
+        bottomSheetFullCoverGlow = findViewById(R.id.album_cover_glow)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Mod: artwork glow (blurred copy behind the cover)
+            bottomSheetFullCoverGlow.setRenderEffect(
+                RenderEffect.createBlurEffect(90f, 90f, Shader.TileMode.CLAMP)
+            )
+        }
         bottomSheetShuffleButton = findViewById(R.id.sheet_random)
         bottomSheetLoopButton = findViewById(R.id.sheet_loop)
         bottomSheetTimerButton = findViewById(R.id.timer)
@@ -539,11 +548,6 @@ class FullBottomSheet
 
         bottomSheetFullSeekBar.setOnSeekBarChangeListener(touchListener)
         bottomSheetFullSlider.addOnSliderTouchListener(touchListener)
-
-        bottomSheetFullSlideUpButton.setOnClickListener {
-            ViewCompat.performHapticFeedback(it, HapticFeedbackConstantsCompat.CONTEXT_CLICK)
-            minimize?.invoke()
-        }
 
         bottomSheetLyricButton.setOnClickListener {
             ViewCompat.performHapticFeedback(it, HapticFeedbackConstantsCompat.CONTEXT_CLICK)
@@ -1265,8 +1269,6 @@ class FullBottomSheet
                         ColorStateList.valueOf(progressColor)
                     bottomSheetFullPreviousButton.iconTint =
                         ColorStateList.valueOf(progressColor)
-                    bottomSheetFullSlideUpButton.iconTint =
-                        ColorStateList.valueOf(progressColor)
                 }
                 duration = BACKGROUND_COLOR_TRANSITION_SEC
             }
@@ -1397,8 +1399,6 @@ class FullBottomSheet
                 ColorStateList.valueOf(colorOnSurface)
             bottomSheetFullPreviousButton.iconTint =
                 ColorStateList.valueOf(colorOnSurface)
-            bottomSheetFullSlideUpButton.iconTint =
-                ColorStateList.valueOf(colorOnSurface)
 
             bottomSheetFullPosition.setTextColor(
                 colorOnSurfaceVariant
@@ -1432,6 +1432,11 @@ class FullBottomSheet
                 scale(Scale.FILL)
                 error(R.drawable.ic_default_cover)
             }
+            bottomSheetFullCoverGlow.dispose()
+            bottomSheetFullCoverGlow.loadNoPlaceholder(mediaItem?.mediaMetadata?.artworkUri) {
+                scale(Scale.FILL)
+                error(R.drawable.ic_default_cover)
+            }
             if (DynamicColors.isDynamicColorAvailable() &&
                 prefs.getBooleanStrict("content_based_color", true)
             ) {
@@ -1448,6 +1453,7 @@ class FullBottomSheet
             updateDuration()
         } else {
             bottomSheetFullCover.dispose()
+            bottomSheetFullCoverGlow.dispose()
         }
     }
 
@@ -1525,6 +1531,16 @@ class FullBottomSheet
         }
     }
 
+    // Mod: cover (and its glow) shrink slightly while paused, Apple Music style
+    private fun animateCoverScale(playing: Boolean) {
+        val target = if (playing) 1f else 0.92f
+        for (view in listOf<View>(bottomSheetFullCoverFrame, bottomSheetFullCoverGlow)) {
+            if (view.scaleX != target) {
+                view.animate().scaleX(target).scaleY(target).setDuration(350).start()
+            }
+        }
+    }
+
     override fun onIsPlayingChanged(isPlaying: Boolean) {
         onPlaybackStateChanged(instance?.playbackState ?: Player.STATE_IDLE)
     }
@@ -1551,6 +1567,7 @@ class FullBottomSheet
                 handler.postDelayed(positionRunnable, SLIDER_UPDATE_INTERVAL)
             }
             bottomSheetFullCover.startRotation()
+            animateCoverScale(true)
         } else if (playbackState != Player.STATE_BUFFERING) {
             if (bottomSheetFullControllerButton.getTag(R.id.play_next) as Int? != 2) {
                 bottomSheetFullControllerButton.icon =
@@ -1564,6 +1581,7 @@ class FullBottomSheet
                 bottomSheetFullControllerButton.background.startAnimation()
                 bottomSheetFullControllerButton.setTag(R.id.play_next, 2)
                 bottomSheetFullCover.stopRotation()
+                animateCoverScale(false)
             }
             if (!isUserTracking) {
                 progressDrawable.animate = false
