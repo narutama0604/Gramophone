@@ -385,15 +385,13 @@ fun readProperties(propertiesFile: File) = Properties().apply {
 }
 
 // TEMP DIAGNOSTIC (remove after use)
-tasks.configureEach {
-    val taskName = name
-    logging.addStandardErrorListener { msg ->
-        msg.lineSequence().filter { it.isNotBlank() }
-            .forEach { println("::error::[$taskName] " + it.take(400)) }
-    }
-    logging.addStandardOutputListener { msg ->
-        msg.lineSequence()
-            .filter { it.startsWith("e: ") || it.contains("error:", true) || it.contains("FAILED") || it.contains("What went wrong") }
-            .forEach { println("::error::[$taskName] " + it.take(400)) }
+gradle.buildFinished {
+    val f = failure
+    if (f != null) {
+        var e: Throwable? = f
+        while (e != null) {
+            println("::error::DIAG " + (e.message ?: e.javaClass.name).replace("\n", " | ").take(900))
+            e = e.cause
+        }
     }
 }
