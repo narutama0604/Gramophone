@@ -384,17 +384,16 @@ fun readProperties(propertiesFile: File) = Properties().apply {
     }
 }
 
-// TEMP DIAGNOSTIC (remove after use): surface compiler/AAPT errors as
-// GitHub Actions annotations, since job logs need sign-in.
+// TEMP DIAGNOSTIC (remove after use)
 tasks.configureEach {
+    val taskName = name
     logging.addStandardErrorListener { msg ->
-        msg.lineSequence()
-            .filter { it.contains("error", ignoreCase = true) || it.startsWith("e: ") }
-            .forEach { println("::error::" + it.replace("%", "%25").replace("\n", " ")) }
+        msg.lineSequence().filter { it.isNotBlank() }
+            .forEach { println("::error::[$taskName] " + it.take(400)) }
     }
     logging.addStandardOutputListener { msg ->
         msg.lineSequence()
-            .filter { it.startsWith("e: ") || it.contains("FAILED") }
-            .forEach { println("::error::" + it.replace("%", "%25").replace("\n", " ")) }
+            .filter { it.startsWith("e: ") || it.contains("error:", true) || it.contains("FAILED") || it.contains("What went wrong") }
+            .forEach { println("::error::[$taskName] " + it.take(400)) }
     }
 }
