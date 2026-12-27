@@ -57,23 +57,15 @@ android {
         // Mod: fixed signing key for the personal mod build so CI artifacts can
         // be installed over the previous version. The keystore is stored as
         // base64 text (snapshot pushes cannot carry binary files) and decoded
-        // here at configuration time. This repository is private; do not reuse
-        // this key for anything public.
+        // by the decodeModKeystore task below (no configuration-time IO, which
+        // configuration cache rejects). This repository is private; do not
+        // reuse this key for anything public.
         create("mod") {
-            val encoded = file("mod-signing.keystore.b64")
-            if (encoded.exists()) {
-                val decoded = java.io.File(projectDir, "build/mod-signing.keystore")
-                decoded.parentFile.mkdirs()
-                decoded.writeBytes(
-                    java.util.Base64.getMimeDecoder()
-                        .decode(encoded.readText())
-                )
-                storeFile = decoded
-                storeType = "PKCS12"
-                storePassword = "gramophone-mod"
-                keyAlias = "gramophone-mod"
-                keyPassword = "gramophone-mod"
-            }
+            storeFile = java.io.File(projectDir, "build/mod-signing.keystore")
+            storeType = "PKCS12"
+            storePassword = "gramophone-mod"
+            keyAlias = "gramophone-mod"
+            keyPassword = "gramophone-mod"
         }
     }
 
@@ -406,16 +398,23 @@ fun readProperties(propertiesFile: File) = Properties().apply {
     }
 }
 
-// Mod diagnostic (temporary): surface build failure as GitHub annotation.
-gradle.buildFinished {
-    val failure = this.failure
-    if (failure != null) {
-        var cause: Throwable? = failure
-        val messages = mutableListOf<String>()
-        while (cause != null && messages.size < 8) {
-            messages += "${cause.javaClass.simpleName}: ${cause.message}"
-            cause = cause.cause
-        }
-        println("::error::" + messages.joinToString(" | ").replace("\n", " ").take(1500))
+
+// Mod: decode the fixed signing keystore from base64 text before packaging.
+val decodeModKeystore by tasks.registering {
+    val input = file("mod-signing.keystore.b64")
+    val output = layout.buildDirectory.file("mod-signing.keystore")
+    inputs.file(input)
+    outputs.file(output)
+    doLast {
+        val out = output.get().asFile
+        out.parentFile.mkdirs()
+        out.writeBytes(
+            java.util.Base64.getMimeDecoder().decode(input.readText())
+        )
+    }
+}
+tasks.configureEach {
+    if (name == "packageDebug" || name == "validateSigningDebug") {
+        dependsOn(decodeModKeystore)
     }
 }
