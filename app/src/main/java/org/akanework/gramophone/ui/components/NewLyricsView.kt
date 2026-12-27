@@ -21,9 +21,14 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.RenderEffect
 import android.graphics.RenderNode
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Build
+import android.provider.Settings
 import android.text.Layout
 import android.text.SpannableStringBuilder
 import android.text.Spanned
@@ -70,7 +75,11 @@ private const val TAG = "NewLyricsView"
 
 class NewLyricsView(context: Context, attrs: AttributeSet?) : ScrollingView2(context, attrs),
     GestureDetector.OnGestureListener, GestureDetector.OnDoubleTapListener {
-    private val smallSizeFactor = 0.97f
+    // Mod (lyrics redesign): non-current lines are drawn at the base
+    // size (24sp at the default setting) and the current line is
+    // scaled up to 28sp, so the factor is 24/28 instead of the old
+    // subtle 0.97 emphasis.
+    private val smallSizeFactor = 24f / 28f
     private var lyricAnimTime by Delegates.notNull<Float>()
 
     private val scaleInAnimTime
@@ -88,9 +97,11 @@ class NewLyricsView(context: Context, attrs: AttributeSet?) : ScrollingView2(con
     private val translationTextSize = context.resources.getDimension(R.dimen.lyric_tl_text_size)
     private val translationBackgroundTextSize =
         context.resources.getDimension(R.dimen.lyric_tl_bg_text_size)
-    private var globalPaddingHorizontal = 28.5f.dpToPx(context)
+    // Mod: 30dp so the lyric left edge aligns with the header thumbnail.
+    private var globalPaddingHorizontal = 30f.dpToPx(context)
     private var paddingVerticalTl = 2f
-    private var paddingVerticalDefault = 18f
+    // Mod: 14dp top + 14dp bottom = 28dp line gap (mock value).
+    private var paddingVerticalDefault = 14f
     private var depth = 15f.dpToPx(context)
     private var colorSpanPool = mutableListOf<MyForegroundColorSpan>()
     private var spForRender: Pair<IntArray, List<SbItem>>? = null
@@ -104,6 +115,38 @@ class NewLyricsView(context: Context, attrs: AttributeSet?) : ScrollingView2(con
     private var delayedScrollAnimation: Pair<Long, Pair<Int, Int>>? = null
     private var stateOverrides = hashMapOf<Int, Float>()
     private var stateTime = 0uL
+    // Mod (lyrics redesign): distance blur / alpha state. Ordinals count
+    // main lines only; translation/background lines share the ordinal of
+    // the main line they belong to.
+    private var ordinalCacheFor: List<SbItem>? = null
+    private var ordinalCache: IntArray = IntArray(0)
+    private var blurCurrentOrdinal = -1
+    private var blurPrevOrdinal = -1
+    private var blurAnimStartMs = 0L
+    private var entranceStartMs = -1L
+    private var exitStartMs = -1L
+    private val entranceInterpolator = PathInterpolator(0.2f, 0f, 0f, 1f)
+    private val blurPaint = Paint()
+    private var cachedNearBlur: RenderEffect? = null
+    private var cachedFarBlur: RenderEffect? = null
+
+    private fun blurEffectFor(radiusPx: Float): RenderEffect? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || radiusPx <= 0.05f)
+            return null
+        val nearPx = 1.5f.dpToPx(context)
+        val farPx = 3f.dpToPx(context)
+        return when {
+            radiusPx == nearPx -> cachedNearBlur ?: RenderEffect.createBlurEffect(
+                radiusPx, radiusPx, Shader.TileMode.CLAMP
+            ).also { cachedNearBlur = it }
+            radiusPx == farPx -> cachedFarBlur ?: RenderEffect.createBlurEffect(
+                radiusPx, radiusPx, Shader.TileMode.CLAMP
+            ).also { cachedFarBlur = it }
+            else -> RenderEffect.createBlurEffect(
+                radiusPx, radiusPx, Shader.TileMode.CLAMP
+            )
+        }
+    }
     private var isCallbackQueued = false
     private val invalidateCallback = Runnable { isCallbackQueued = false; postInvalidateOnAnimation() }
     private var defaultTextColor = 0
@@ -130,6 +173,9 @@ class NewLyricsView(context: Context, attrs: AttributeSet?) : ScrollingView2(con
         MyGradientSpan(grdWidth, defaultTextColor, highlightTlTextColor)
 
     init {
+        // Mod: fade lyrics out at the top/bottom edges of the viewport.
+        isVerticalFadingEdgeEnabled = true
+        setFadingEdgeLength(48f.dpToPx(context).toInt())
         applyTypefaces()
         applySize()
         loadLyricAnimTime()
@@ -230,6 +276,57 @@ class NewLyricsView(context: Context, attrs: AttributeSet?) : ScrollingView2(con
         }
     }
 
+    /**
+     * Mod (lyrics redesign): per-line entrance. Each visible line rises
+     * 48dp while fading in over 450ms, delayed 120ms + 40ms per line
+     * (mock values). Called by LyricsView when the lyrics screen opens.
+     */
+    fun startEntranceAnimation() {
+        exitStartMs = -1L
+        entranceStartMs = AnimationUtils.currentAnimationTimeMillis()
+        postInvalidateOnAnimation()
+    }
+
+    /** Mod: reverse of [startEntranceAnimation] for closing (350ms total). */
+    fun startExitAnimation() {
+        entranceStartMs = -1L
+        exitStartMs = AnimationUtils.currentAnimationTimeMillis()
+        postInvalidateOnAnimation()
+    }
+
+    fun cancelEntranceExitAnimations() {
+        entranceStartMs = -1L
+        exitStartMs = -1L
+    }
+
+    private fun animatorsEnabled(): Boolean =
+        Settings.Global.getFloat(
+            context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f
+        ) != 0f
+
+    private fun blurDpForDistance(distance: Int): Float = when {
+        distance <= 0 -> 0f
+        distance == 1 -> 1.5f
+        else -> 3f
+    }
+
+    private fun alphaForDistance(distance: Int): Float =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Blur carries most of the distinction on API 31+.
+            when {
+                distance <= 0 -> 1f
+                distance == 1 -> 1f
+                else -> 0.75f
+            }
+        } else {
+            // No RenderEffect below API 31: alpha alone distinguishes.
+            when {
+                distance <= 0 -> 1f
+                distance == 1 -> 0.85f
+                else -> 0.55f
+            }
+        }
+
     fun updateLyrics(parsedLyrics: SemanticLyrics?) {
         spForRender = null
         spForMeasure = null
@@ -262,17 +359,26 @@ class NewLyricsView(context: Context, attrs: AttributeSet?) : ScrollingView2(con
     }
 
     private fun applySize() {
-        val newTextSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,
-            prefs.getIntStrict("lyric_text_size", 34).toFloat(),
+        // Mod (lyrics redesign): the lyric_text_size setting now means
+        // the *current* line size in sp (default 28, the spec value;
+        // see settings_lyric.xml). Other lines use 24/28 of it via
+        // smallSizeFactor, so existing stored values keep working as a
+        // relative size choice instead of being ignored.
+        val currentTextSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,
+            prefs.getIntStrict("lyric_text_size", 28).toFloat(),
             context.resources.displayMetrics)
-        globalPaddingHorizontal = 28.5f.dpToPx(context) * newTextSize / defaultTextSize
-        depth = 15f.dpToPx(context) * newTextSize / defaultTextSize
-        paddingVerticalTl = 2f * newTextSize / defaultTextSize
-        paddingVerticalDefault = 18f * newTextSize / defaultTextSize
-        defaultTextPaint.textSize = newTextSize
-        translationTextPaint.textSize = newTextSize * translationTextSize / defaultTextSize
+        val baseTextSize = currentTextSize * smallSizeFactor
+        val ratio = currentTextSize / defaultTextSize
+        // Left edge stays at 30dp regardless of font size so it keeps
+        // aligning with the header thumbnail.
+        globalPaddingHorizontal = 30f.dpToPx(context)
+        depth = 15f.dpToPx(context) * ratio
+        paddingVerticalTl = 2f * ratio
+        paddingVerticalDefault = 14f * ratio
+        defaultTextPaint.textSize = baseTextSize
+        translationTextPaint.textSize = baseTextSize * translationTextSize / defaultTextSize
         translationBackgroundTextPaint.textSize =
-            newTextSize * translationBackgroundTextSize / defaultTextSize
+            baseTextSize * translationBackgroundTextSize / defaultTextSize
     }
 
     private fun applyTypefaces() {
@@ -314,6 +420,50 @@ class NewLyricsView(context: Context, attrs: AttributeSet?) : ScrollingView2(con
         canvas.translate(globalPaddingHorizontal, globalPaddingTop.toFloat())
         val width = width - paddingLeft - paddingRight - globalPaddingHorizontal * 2
         val cat = AnimationUtils.currentAnimationTimeMillis().toDouble()
+        // Mod (lyrics redesign): ordinal of each line among main lines,
+        // the current main line, and blur-transition progress. Blur and
+        // alpha interpolate between the previous and current line's
+        // distance values over 450ms when the current line changes.
+        val items = spForRender!!.second
+        if (ordinalCacheFor !== items || ordinalCache.size != items.size) {
+            ordinalCacheFor = items
+            ordinalCache = IntArray(items.size)
+            var ordinal = -1
+            items.forEachIndexed { index, item ->
+                if (item.line?.isTranslated != true && item.speaker?.isBackground != true)
+                    ordinal++
+                ordinalCache[index] = max(ordinal, 0)
+            }
+        }
+        var currentOrdinal = -1
+        if (lyrics is SemanticLyrics.SyncedLyrics) {
+            items.forEachIndexed { index, item ->
+                val start = item.line?.start
+                if (start != null && item.line.isTranslated != true &&
+                    item.speaker?.isBackground != true && start <= posForRender
+                )
+                    currentOrdinal = ordinalCache[index]
+            }
+        }
+        if (currentOrdinal != blurCurrentOrdinal) {
+            blurPrevOrdinal = blurCurrentOrdinal
+            blurCurrentOrdinal = currentOrdinal
+            blurAnimStartMs = if (blurPrevOrdinal == -1 || currentOrdinal == -1 ||
+                abs(currentOrdinal - blurPrevOrdinal) > 3 || lyricAnimTime == 0f ||
+                !animatorsEnabled()
+            ) 0L else cat.toLong()
+        }
+        val blurProgress = if (blurAnimStartMs == 0L) 1f else
+            entranceInterpolator.getInterpolation(
+                ((cat - blurAnimStartMs) / 450.0).toFloat().coerceIn(0f, 1f)
+            )
+        if (blurProgress < 1f)
+            animating = true
+        if (entranceStartMs >= 0 && cat - entranceStartMs > 1800)
+            entranceStartMs = -1L
+        if (exitStartMs >= 0 && cat - exitStartMs > 600)
+            exitStartMs = -1L
+        var visibleLineIndex = 0
         spForRender!!.second.forEachIndexed { i, it ->
             var spanEnd = -1
             var spanStartGradient = -1
@@ -655,17 +805,97 @@ class NewLyricsView(context: Context, attrs: AttributeSet?) : ScrollingView2(con
                         hasValidCachedNode = false
                     }
                 }
-                if (hasRenderNodes()) {
-                    if (!hasValidCachedNode) {
-                        node!!.setPosition(0, 0, width.toInt(),
-                            it.layout.height)
-                        val canvas = node.beginRecording()
-                        it.layout.draw(canvas)
-                        node.endRecording()
-                    }
-                    canvas.drawRenderNode(node!!)
+                // Mod (lyrics redesign): distance blur/alpha plus the
+                // staggered entrance/exit offset for this line.
+                val ordinal = if (i in ordinalCache.indices) ordinalCache[i] else 0
+                val distanceBlurDp: Float
+                val distanceAlpha: Float
+                if (blurCurrentOrdinal == -1) {
+                    distanceBlurDp = 0f
+                    distanceAlpha = 1f
                 } else {
-                    it.layout.draw(canvas)
+                    val fromDistance = if (blurPrevOrdinal == -1) abs(ordinal - blurCurrentOrdinal)
+                        else abs(ordinal - blurPrevOrdinal)
+                    val toDistance = abs(ordinal - blurCurrentOrdinal)
+                    distanceBlurDp = lerp(
+                        blurDpForDistance(fromDistance), blurDpForDistance(toDistance),
+                        blurProgress
+                    )
+                    distanceAlpha = lerp(
+                        alphaForDistance(fromDistance), alphaForDistance(toDistance),
+                        blurProgress
+                    )
+                }
+                val entranceP = when {
+                    entranceStartMs >= 0 -> entranceInterpolator.getInterpolation(
+                        ((cat - entranceStartMs - 120 - 40 * visibleLineIndex) / 450.0)
+                            .toFloat().coerceIn(0f, 1f)
+                    )
+                    exitStartMs >= 0 -> 1f - entranceInterpolator.getInterpolation(
+                        ((cat - exitStartMs - min(visibleLineIndex * 10, 70)) / 280.0)
+                            .toFloat().coerceIn(0f, 1f)
+                    )
+                    else -> 1f
+                }
+                visibleLineIndex++
+                if (entranceP < 1f)
+                    animating = true
+                val lineAlpha = distanceAlpha * entranceP
+                if (lineAlpha > 0.01f) {
+                    val blurRadiusPx = distanceBlurDp.dpToPx(context)
+                    val blurEffect = blurEffectFor(blurRadiusPx)
+                    val saveCount = canvas.save()
+                    if (entranceP < 1f)
+                        canvas.translate(0f, (1f - entranceP) * 48f.dpToPx(context))
+                    val layerBounds = RectF(
+                        -blurRadiusPx - 2f, -blurRadiusPx - 2f,
+                        width + blurRadiusPx + 2f,
+                        it.layout.height + blurRadiusPx + 2f
+                    )
+                    if (highlight) {
+                        // Current line is bold (spec). The layout paint is
+                        // shared, so draw this one line directly with fake
+                        // bold instead of through the cached RenderNode.
+                        if (blurEffect != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            // Blur is still animating away on the line that
+                            // just became current.
+                            blurPaint.alpha = (lineAlpha * 255).toInt()
+                            blurPaint.renderEffect = blurEffect
+                            canvas.saveLayer(layerBounds, blurPaint)
+                            blurPaint.renderEffect = null
+                        } else if (lineAlpha < 1f)
+                            canvas.saveLayerAlpha(layerBounds, (lineAlpha * 255).toInt())
+                        defaultTextPaint.isFakeBoldText = true
+                        translationTextPaint.isFakeBoldText = true
+                        translationBackgroundTextPaint.isFakeBoldText = true
+                        it.layout.draw(canvas)
+                        defaultTextPaint.isFakeBoldText = false
+                        translationTextPaint.isFakeBoldText = false
+                        translationBackgroundTextPaint.isFakeBoldText = false
+                    } else if (hasRenderNodes()) {
+                        if (!hasValidCachedNode) {
+                            node!!.setPosition(0, 0, width.toInt(),
+                                it.layout.height)
+                            val nodeCanvas = node.beginRecording()
+                            it.layout.draw(nodeCanvas)
+                            node.endRecording()
+                        }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+                            node!!.setRenderEffect(blurEffect)
+                        if (lineAlpha < 1f)
+                            canvas.saveLayerAlpha(layerBounds, (lineAlpha * 255).toInt())
+                        canvas.drawRenderNode(node!!)
+                    } else {
+                        blurPaint.alpha = (lineAlpha * 255).toInt()
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+                            blurPaint.renderEffect = blurEffect
+                        if (lineAlpha < 1f || blurEffect != null)
+                            canvas.saveLayer(layerBounds, blurPaint)
+                        it.layout.draw(canvas)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+                            blurPaint.renderEffect = null
+                    }
+                    canvas.restoreToCount(saveCount)
                 }
                 if (highlight || !alignmentNormal)
                     canvas.restore()

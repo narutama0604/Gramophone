@@ -31,6 +31,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Parcelable
+import android.provider.Settings
 import android.text.TextUtils
 import android.text.format.DateFormat
 import android.util.AttributeSet
@@ -39,12 +40,15 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.MotionEvent
+import android.view.animation.PathInterpolator
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.ViewPropertyAnimator
 import android.view.WindowInsets
+import android.view.WindowManager
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -64,6 +68,7 @@ import androidx.core.os.BundleCompat
 import androidx.core.view.HapticFeedbackConstantsCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.core.view.postOnAnimationDelayed
@@ -269,7 +274,6 @@ class FullBottomSheet
     // gradient lives on this root view so it covers the full height,
     // including below the floating toolbar, with no band at the bottom.
     private val playerGradientDrawable: GradientDrawable
-    private val lyricGradientDrawable: GradientDrawable
     private val floatingToolbarDrawable: GradientDrawable
     private var currentGradientColors: IntArray
     private var currentPillColor: Int = Color.TRANSPARENT
@@ -285,6 +289,15 @@ class FullBottomSheet
     private val bottomSheetFullSeekBar: SeekBar
     private val bottomSheetFullSlider: Slider
     private val bottomSheetFullCoverFrame: MaterialCardView
+    private val bottomSheetSliderFrame: View
+    private val bottomSheetDurationFrame: View
+    // Mod (lyrics redesign): shared-element-style lyrics open/close state.
+    var isLyricsOpen: Boolean = false
+        private set
+    private var lyricsAnimator: ValueAnimator? = null
+    private var lyricsAnimGeneration = 0
+    private var lastLyricsLayoutWidth = -1
+    private var lastLyricsLayoutHeight = -1
     val bottomSheetFullLyricView: LyricsView by lazy { (parent as ViewGroup).findViewById(R.id.lyric_frame)!! }
     private val progressDrawable: SquigglyProgress
     private var pqs: PlaylistQueueSheet? = null
@@ -311,6 +324,8 @@ class FullBottomSheet
         bottomSheetPlaylistButton = findViewById(R.id.playlist)
         bottomSheetLyricButton = findViewById(R.id.lyrics)
         bottomSheetFullQualityDetails = findViewById(R.id.quality_details)
+        bottomSheetSliderFrame = findViewById(R.id.slider)
+        bottomSheetDurationFrame = findViewById(R.id.duration_frame)
         // Mod: connected button-group shapes + press scale animation.
         applyConnectedPlaybackShapes()
         listOf(
@@ -501,7 +516,7 @@ class FullBottomSheet
 
         bottomSheetLyricButton.setOnClickListener {
             ViewCompat.performHapticFeedback(it, HapticFeedbackConstantsCompat.CONTEXT_CLICK)
-            bottomSheetFullLyricView.fadInAnimation(LYRIC_FADE_TRANSITION_SEC)
+            setLyricsOpen(!isLyricsOpen)
         }
 
         bottomSheetShuffleButton.setOnClickListener {
@@ -531,7 +546,6 @@ class FullBottomSheet
         currentGradientColors = TonalGradient.colors(context, pureDark)
         playerGradientDrawable = TonalGradient.drawable(currentGradientColors)
         background = playerGradientDrawable
-        lyricGradientDrawable = TonalGradient.drawable(currentGradientColors)
         val colorSurfaceContainer = MaterialColors.getColor(
             context,
             com.google.android.material.R.attr.colorSurfaceContainer,
@@ -595,8 +609,10 @@ class FullBottomSheet
                 androidx.appcompat.R.attr.colorPrimary,
                 -1
             )
-        // Mod: lyrics sit on the same tonal gradient as the player.
-        bottomSheetFullLyricView.background = lyricGradientDrawable
+        // Mod (lyrics redesign): the lyrics overlay is transparent and
+        // inset between header and controls; the player's tonal
+        // gradient (artwork-derived) shows through behind it.
+        bottomSheetFullLyricView.background = null
         bottomSheetFullLyricView.updateTextColor(
             androidx.core.graphics.ColorUtils.compositeColors(
                 androidx.core.graphics.ColorUtils.setAlphaComponent(colorPrimary, 77),
@@ -611,17 +627,264 @@ class FullBottomSheet
         bottomSheetFullSeekBar.progressTintList = ColorStateList.valueOf(colorPrimary)
     }
 
+    // ---- Mod (lyrics redesign): shared-element-style open/close ----
+    // The same views are moved with transforms instead of swapping
+    // screens: the cover shrinks into the 44dp header thumbnail, title /
+    // artist / heart move to the header, seek bar + prev/play/next move
+    // to just above the (unmoving) bottom bar, shuffle/repeat fade out,
+    // and the transparent lyrics overlay is inset between header and
+    // controls. Transforms (not relayout) keep playback, marquee and
+    // button state untouched; geometry is recomputed on size/inset
+    // changes while open.
+
+    private fun animationsEnabled(): Boolean =
+        Settings.Global.getFloat(
+            context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f
+        ) != 0f
+
+    private fun View.leftInSheet(): Int {
+        var x = left
+        var p = parent
+        while (p is View && p !== this@FullBottomSheet) {
+            x += p.left
+            p = p.parent
+        }
+        return x
+    }
+
+    private fun View.topInSheet(): Int {
+        var y = top
+        var p = parent
+        while (p is View && p !== this@FullBottomSheet) {
+            y += p.top
+            p = p.parent
+        }
+        return y
+    }
+
+    /** tx, ty, scaleX, scaleY, alpha targets for every moving view. */
+    private fun lyricsTransformTargets(open: Boolean): Map<View, FloatArray> {
+        val views = listOf(
+            bottomSheetFullCoverFrame, bottomSheetFullTitle, bottomSheetFullSubtitle,
+            bottomSheetFavoriteButton, bottomSheetSliderFrame, bottomSheetDurationFrame,
+            bottomSheetFullPreviousButton, bottomSheetFullControllerButton,
+            bottomSheetFullNextButton, bottomSheetShuffleButton, bottomSheetLoopButton
+        )
+        if (!open)
+            return views.associateWith { floatArrayOf(0f, 0f, 1f, 1f, 1f) }
+        fun dp(v: Float) = v.dpToPx(context)
+        val headerTop = paddingTop + dp(14f)
+        val thumbLeft = paddingLeft + dp(30f)
+        val thumbSize = dp(44f)
+        val titleLeft = thumbLeft + thumbSize + dp(12f)
+        val titleAvailWidth = width - paddingRight - dp(18f) -
+            bottomSheetFavoriteButton.width - titleLeft
+        val coverScale = if (bottomSheetFullCoverFrame.width > 0)
+            thumbSize / bottomSheetFullCoverFrame.width else 1f
+        // Bottom stack, anchored to the unmoving bottom bar.
+        val playBottom = bottomSheetActionBar.top - dp(10f)
+        val playTy = playBottom -
+            (bottomSheetFullControllerButton.topInSheet() + bottomSheetFullControllerButton.height)
+        val durationBottom = playBottom - bottomSheetFullControllerButton.height - dp(4f)
+        val durationTy = durationBottom -
+            (bottomSheetDurationFrame.topInSheet() + bottomSheetDurationFrame.height)
+        val sliderBottom = durationBottom - bottomSheetDurationFrame.height - dp(2f)
+        val sliderTy = sliderBottom -
+            (bottomSheetSliderFrame.topInSheet() + bottomSheetSliderFrame.height)
+        bottomSheetFullCoverFrame.pivotX = 0f
+        bottomSheetFullCoverFrame.pivotY = 0f
+        bottomSheetFullTitle.pivotX = 0f
+        bottomSheetFullTitle.pivotY = 0f
+        bottomSheetFullSubtitle.pivotX = 0f
+        bottomSheetFullSubtitle.pivotY = 0f
+        return mapOf(
+            bottomSheetFullCoverFrame to floatArrayOf(
+                thumbLeft - bottomSheetFullCoverFrame.left,
+                headerTop - bottomSheetFullCoverFrame.top,
+                coverScale, coverScale, 1f
+            ),
+            bottomSheetFullTitle to floatArrayOf(
+                titleLeft - bottomSheetFullTitle.leftInSheet(),
+                headerTop + dp(1f) - bottomSheetFullTitle.topInSheet(),
+                if (bottomSheetFullTitle.width > 0)
+                    (titleAvailWidth / bottomSheetFullTitle.width).coerceIn(0.5f, 0.8f)
+                else 0.65f,
+                0.65f, 1f
+            ),
+            bottomSheetFullSubtitle to floatArrayOf(
+                titleLeft - bottomSheetFullSubtitle.leftInSheet(),
+                headerTop + dp(24f) - bottomSheetFullSubtitle.topInSheet(),
+                if (bottomSheetFullSubtitle.width > 0)
+                    (titleAvailWidth / bottomSheetFullSubtitle.width).coerceIn(0.5f, 0.85f)
+                else 0.76f,
+                0.76f, 1f
+            ),
+            bottomSheetFavoriteButton to floatArrayOf(
+                width - paddingRight - dp(18f) - bottomSheetFavoriteButton.width -
+                    bottomSheetFavoriteButton.leftInSheet(),
+                headerTop + thumbSize / 2 - bottomSheetFavoriteButton.height / 2f -
+                    bottomSheetFavoriteButton.topInSheet(),
+                1f, 1f, 1f
+            ),
+            bottomSheetSliderFrame to floatArrayOf(0f, sliderTy, 1f, 1f, 1f),
+            bottomSheetDurationFrame to floatArrayOf(0f, durationTy, 1f, 1f, 1f),
+            bottomSheetFullPreviousButton to floatArrayOf(0f, playTy, 1f, 1f, 1f),
+            bottomSheetFullControllerButton to floatArrayOf(0f, playTy, 1f, 1f, 1f),
+            bottomSheetFullNextButton to floatArrayOf(0f, playTy, 1f, 1f, 1f),
+            bottomSheetShuffleButton to floatArrayOf(0f, playTy, 1f, 1f, 0f),
+            bottomSheetLoopButton to floatArrayOf(0f, playTy, 1f, 1f, 0f)
+        )
+    }
+
+    private fun updateLyricsOverlayMargins() {
+        fun dp(v: Float) = v.dpToPx(context)
+        val topMargin = (paddingTop + dp(14f) + dp(44f) + dp(8f)).toInt()
+        val playBottom = bottomSheetActionBar.top - dp(10f)
+        val sliderBottom = playBottom - bottomSheetFullControllerButton.height - dp(4f) -
+            bottomSheetDurationFrame.height - dp(2f)
+        val sliderTop = sliderBottom - bottomSheetSliderFrame.height
+        val bottomMargin = max(0, (height - sliderTop + dp(6f)).toInt())
+        val lp = bottomSheetFullLyricView.layoutParams as? FrameLayout.LayoutParams ?: return
+        if (lp.topMargin != topMargin || lp.bottomMargin != bottomMargin ||
+            lp.leftMargin != 0 || lp.rightMargin != 0
+        ) {
+            lp.topMargin = topMargin
+            lp.bottomMargin = bottomMargin
+            lp.leftMargin = 0
+            lp.rightMargin = 0
+            bottomSheetFullLyricView.layoutParams = lp
+        }
+    }
+
+    private fun applyLyricsFraction(
+        starts: Map<View, FloatArray>, targets: Map<View, FloatArray>, fraction: Float,
+        radiusStart: Float, radiusEnd: Float, elevationStart: Float, elevationEnd: Float
+    ) {
+        targets.forEach { (view, target) ->
+            val start = starts[view] ?: target
+            view.translationX = start[0] + (target[0] - start[0]) * fraction
+            view.translationY = start[1] + (target[1] - start[1]) * fraction
+            view.scaleX = start[2] + (target[2] - start[2]) * fraction
+            view.scaleY = start[3] + (target[3] - start[3]) * fraction
+            view.alpha = start[4] + (target[4] - start[4]) * fraction
+        }
+        bottomSheetFullCoverFrame.radius =
+            radiusStart + (radiusEnd - radiusStart) * fraction
+        bottomSheetFullCoverFrame.cardElevation =
+            elevationStart + (elevationEnd - elevationStart) * fraction
+    }
+
+    private fun finishLyricsTransition(open: Boolean) {
+        bottomSheetShuffleButton.visibility = if (open) INVISIBLE else VISIBLE
+        bottomSheetLoopButton.visibility = if (open) INVISIBLE else VISIBLE
+        bottomSheetShuffleButton.isClickable = !open
+        bottomSheetLoopButton.isClickable = !open
+        if (!open)
+            bottomSheetFullLyricView.visibility = GONE
+    }
+
+    private fun applyLyricsTransformsInstant(open: Boolean) {
+        if (width == 0 || height == 0) return
+        if (open) {
+            bottomSheetFullLyricView.visibility = VISIBLE
+            bottomSheetFullLyricView.alpha = 1f
+            updateLyricsOverlayMargins()
+        }
+        val targets = lyricsTransformTargets(open)
+        applyLyricsFraction(
+            targets, targets, 1f,
+            if (open) 8f.dpToPx(context) else 22f.dpToPx(context),
+            if (open) 8f.dpToPx(context) else 22f.dpToPx(context),
+            if (open) 4f.dpToPx(context) else 18f.dpToPx(context),
+            if (open) 4f.dpToPx(context) else 18f.dpToPx(context)
+        )
+        finishLyricsTransition(open)
+    }
+
+    fun setLyricsOpen(open: Boolean, animate: Boolean = true) {
+        isLyricsOpen = open
+        bottomSheetLyricButton.isChecked = open
+        if (width == 0 || height == 0) {
+            post { if (isLyricsOpen == open) setLyricsOpen(open, animate = false) }
+            return
+        }
+        val animateEffective = animate && animationsEnabled()
+        lyricsAnimator?.cancel()
+        val generation = ++lyricsAnimGeneration
+        bottomSheetShuffleButton.visibility = VISIBLE
+        bottomSheetLoopButton.visibility = VISIBLE
+        if (open) {
+            bottomSheetFullLyricView.visibility = VISIBLE
+            bottomSheetFullLyricView.alpha = 1f
+            updateLyricsOverlayMargins()
+            bottomSheetFullLyricView.startEntranceAnimation(animateEffective)
+        } else {
+            bottomSheetFullLyricView.startExitAnimation(animateEffective)
+        }
+        val targets = lyricsTransformTargets(open)
+        val starts = targets.keys.associateWith {
+            floatArrayOf(it.translationX, it.translationY, it.scaleX, it.scaleY, it.alpha)
+        }
+        val radiusStart = bottomSheetFullCoverFrame.radius
+        val radiusEnd = (if (open) 8f else 22f).dpToPx(context)
+        val elevationStart = bottomSheetFullCoverFrame.cardElevation
+        val elevationEnd = (if (open) 4f else 18f).dpToPx(context)
+        if (!animateEffective) {
+            applyLyricsFraction(
+                starts, targets, 1f, radiusStart, radiusEnd, elevationStart, elevationEnd
+            )
+            finishLyricsTransition(open)
+            return
+        }
+        lyricsAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = if (open) 500L else 350L
+            interpolator = PathInterpolator(if (open) 0.2f else 0.3f, 0f, 0f, 1f)
+            addUpdateListener {
+                applyLyricsFraction(
+                    starts, targets, it.animatedValue as Float,
+                    radiusStart, radiusEnd, elevationStart, elevationEnd
+                )
+            }
+            doOnEnd {
+                if (generation == lyricsAnimGeneration)
+                    finishLyricsTransition(open)
+            }
+            start()
+        }
+    }
+
+    fun closeLyrics() {
+        if (isLyricsOpen)
+            setLyricsOpen(false)
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        val w = right - left
+        val h = bottom - top
+        if (w != lastLyricsLayoutWidth || h != lastLyricsLayoutHeight) {
+            lastLyricsLayoutWidth = w
+            lastLyricsLayoutHeight = h
+            if (isLyricsOpen && lyricsAnimator?.isRunning != true && w > 0)
+                post {
+                    if (isLyricsOpen && lyricsAnimator?.isRunning != true)
+                        applyLyricsTransformsInstant(true)
+                }
+        }
+    }
+
     override fun onSaveInstanceState(): Parcelable {
         return Bundle().apply {
             putParcelable("Super", super.onSaveInstanceState())
-            putBoolean("Lyrics", bottomSheetFullLyricView.isVisible)
+            putBoolean("Lyrics", isLyricsOpen)
         }
     }
 
     override fun onRestoreInstanceState(state: Parcelable?) {
         state as Bundle?
         if (state != null) {
-            bottomSheetFullLyricView.isVisible = state.getBoolean("Lyrics")
+            val lyricsWereOpen = state.getBoolean("Lyrics")
+            post { setLyricsOpen(lyricsWereOpen, animate = false) }
             super.onRestoreInstanceState(BundleCompat.getParcelable(state, "Super", AbsSavedState::class.java))
         } else {
             super.onRestoreInstanceState(null)
@@ -702,8 +965,13 @@ class FullBottomSheet
 
     /**
      * Mod: sleep timer bottom sheet. Big tappable number (tap opens the
-     * keyboard for free entry), slider, 15/30/60/song-end preset chips,
-     * a large start button and the wait-until-song-end switch.
+     * keyboard for free entry, 5-120 min), thick-track slider with a
+     * vertical-bar thumb, connected 15/30/60/song-end button group that
+     * starts immediately on tap, a large "start in N min" button for the
+     * typed/slider value, and the wait-until-song-end switch (the
+     * MaterialSwitch default thumb icon shows a check when ON).
+     * Input, slider and start-button label stay in sync; empty or
+     * out-of-range input disables the start button.
      */
     private fun showSleepTimerSheet() {
         val sheetContext = wrappedContext ?: context
@@ -717,89 +985,125 @@ class FullBottomSheet
         val eosSwitch = view.findViewById<MaterialSwitch>(R.id.timer_eos_switch)
         eosSwitch.isChecked = prefs.getBooleanStrict("lastTimerEos", false)
 
+        // Keyboard handling: the bottom-sheet dialog theme is edge-to-edge
+        // (enableEdgeToEdge in ThemeOverlay.App.BottomSheetDialog), so
+        // SOFT_INPUT_ADJUST_RESIZE alone does not shrink/move the sheet and
+        // the keyboard covers the number input. Set it anyway as a fallback
+        // for non-edge-to-edge windows, and do the real work by turning the
+        // IME inset into extra bottom padding on the sheet content, which
+        // grows the (bottom-anchored) sheet upward above the keyboard.
+        // The extra padding is capped so the sheet top stays on screen;
+        // the number input sits near the top, so it stays visible even on
+        // short screens (lower rows may sit behind the keyboard while
+        // typing and come back when it closes).
+        sheet.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        val basePaddingBottom = view.paddingBottom
+        val topGapPx = (24 * sheetContext.resources.displayMetrics.density).toInt()
+        var lastImePadding = 0
+        ViewCompat.setOnApplyWindowInsetsListener(view) { v, insets ->
+            val imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            var extra = imeBottom
+            val decorHeight = sheet.window?.decorView?.height ?: 0
+            if (extra > 0 && decorHeight > 0 && v.height > 0) {
+                val contentHeight = v.height - lastImePadding
+                val maxExtra = (decorHeight - contentHeight - topGapPx).coerceAtLeast(0)
+                extra = minOf(extra, maxExtra)
+            }
+            lastImePadding = extra
+            v.setPadding(
+                v.paddingLeft, v.paddingTop, v.paddingRight,
+                basePaddingBottom + extra
+            )
+            insets
+        }
+
         var minutes = 30
-        var endOfSong = false
+        var inputValid = true
         var syncing = false
 
-        fun refresh() {
-            if (!syncing) {
-                syncing = true
-                if (input.text.toString() != minutes.toString()) {
-                    input.setText(minutes.toString())
-                }
-                slider.value = minutes.coerceIn(1, 120).toFloat()
-                syncing = false
+        fun refresh(syncInput: Boolean) {
+            syncing = true
+            if (syncInput && input.text.toString() != minutes.toString()) {
+                input.setText(minutes.toString())
+                input.setSelection(input.text.length)
             }
-            val chipId = when {
-                endOfSong -> R.id.timer_chip_end
-                minutes == 15 -> R.id.timer_chip_15
-                minutes == 30 -> R.id.timer_chip_30
-                minutes == 60 -> R.id.timer_chip_60
+            slider.value = minutes.coerceIn(5, 120).toFloat()
+            syncing = false
+            // Highlight the preset matching the current value, if any.
+            // This is programmatic only: presets start on tap via click
+            // listeners below, so checking here never starts the timer.
+            val chipId = if (!inputValid) View.NO_ID else when (minutes) {
+                15 -> R.id.timer_chip_15
+                30 -> R.id.timer_chip_30
+                60 -> R.id.timer_chip_60
                 else -> View.NO_ID
             }
             if (chipGroup.checkedButtonId != chipId) {
                 if (chipId == View.NO_ID) chipGroup.clearChecked() else chipGroup.check(chipId)
             }
-            input.isEnabled = !endOfSong
-            slider.isEnabled = !endOfSong
-            eosSwitch.isEnabled = !endOfSong
-            startButton.text = if (endOfSong) {
-                sheetContext.getString(R.string.timer_start_end_of_song)
-            } else {
-                sheetContext.getString(R.string.timer_start_minutes, minutes)
-            }
-            startButton.isEnabled = endOfSong || minutes > 0
+            startButton.text = sheetContext.getString(R.string.timer_start_minutes, minutes)
+            startButton.isEnabled = inputValid
+        }
+
+        fun startMinutes(value: Int) {
+            instance?.setTimer(value * 60 * 1000, eosSwitch.isChecked)
+            sheet.dismiss()
         }
 
         slider.addOnChangeListener { _, value, fromUser ->
             if (fromUser && !syncing) {
-                minutes = value.toInt().coerceAtLeast(1)
-                endOfSong = false
-                refresh()
+                minutes = value.toInt().coerceIn(5, 120)
+                inputValid = true
+                refresh(syncInput = true)
             }
         }
-        chipGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (!isChecked) return@addOnButtonCheckedListener
-            when (checkedId) {
-                R.id.timer_chip_15 -> { minutes = 15; endOfSong = false }
-                R.id.timer_chip_30 -> { minutes = 30; endOfSong = false }
-                R.id.timer_chip_60 -> { minutes = 60; endOfSong = false }
-                R.id.timer_chip_end -> endOfSong = true
-                else -> return@addOnButtonCheckedListener
+        // Connected button group: tapping a preset starts right away,
+        // including "song end" and including the already-highlighted one
+        // (hence click listeners, not a checked-change listener).
+        view.findViewById<MaterialButton>(R.id.timer_chip_15)
+            .setOnClickListener { startMinutes(15) }
+        view.findViewById<MaterialButton>(R.id.timer_chip_30)
+            .setOnClickListener { startMinutes(30) }
+        view.findViewById<MaterialButton>(R.id.timer_chip_60)
+            .setOnClickListener { startMinutes(60) }
+        view.findViewById<MaterialButton>(R.id.timer_chip_end)
+            .setOnClickListener {
+                instance?.setTimer(0, true)
+                sheet.dismiss()
             }
-            refresh()
-        }
         input.addTextChangedListener {
             if (syncing) return@addTextChangedListener
             val parsed = it?.toString()?.toIntOrNull()
-            if (parsed != null && parsed > 0) {
+            if (parsed != null) {
                 minutes = parsed
-                endOfSong = false
-                // Keep the typed text (and cursor) as-is; only sync the rest.
-                syncing = true
-                slider.value = minutes.coerceIn(1, 120).toFloat()
-                syncing = false
-                refresh()
+                inputValid = parsed in 5..120
             } else {
-                startButton.isEnabled = false
+                // Empty (or otherwise unparseable): keep showing the last
+                // value on the start button, but do not allow starting.
+                inputValid = false
             }
+            // Keep the typed text (and cursor) as-is; sync the rest.
+            refresh(syncInput = false)
         }
         input.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_DONE) {
                 input.clearFocus()
+                sheet.window?.let { window ->
+                    WindowInsetsControllerCompat(window, input)
+                        .hide(WindowInsetsCompat.Type.ime())
+                }
                 true
             } else false
         }
         startButton.setOnClickListener {
-            if (endOfSong) {
-                instance?.setTimer(0, true)
-            } else if (minutes > 0) {
-                instance?.setTimer(minutes * 60 * 1000, eosSwitch.isChecked)
+            if (inputValid && minutes in 5..120) {
+                startMinutes(minutes)
             }
-            sheet.dismiss()
         }
-        refresh()
+        refresh(syncInput = true)
         sheet.show()
+        // Make sure the IME inset listener runs for the initial state too.
+        ViewCompat.requestApplyInsets(view)
     }
 
     /**
@@ -1018,6 +1322,9 @@ class FullBottomSheet
                     or WindowInsetsCompat.Type.displayCutout()
         )
         setPadding(myInsets.left, myInsets.top, myInsets.right, myInsets.bottom)
+        if (isLyricsOpen && lyricsAnimator?.isRunning != true && width > 0)
+            post { if (isLyricsOpen && lyricsAnimator?.isRunning != true)
+                applyLyricsTransformsInstant(true) }
         ViewCompat.dispatchApplyWindowInsets(bottomSheetFullLyricView, insets.clone())
         return WindowInsetsCompat.Builder(insets)
             .setInsets(
@@ -1244,14 +1551,12 @@ class FullBottomSheet
         intArrayOf(checked, unchecked)
     )
 
-    /** Mod: applies gradient stops to the player and lyrics backgrounds. */
+    /** Mod: applies gradient stops to the player background (the
+     *  transparent lyrics overlay shows the same gradient). */
     private fun applyGradientColors(colors: IntArray) {
         currentGradientColors = colors.copyOf()
         playerGradientDrawable.colors = colors.copyOf()
         if (background !== playerGradientDrawable) background = playerGradientDrawable
-        lyricGradientDrawable.colors = colors.copyOf()
-        if (bottomSheetFullLyricView.background !== lyricGradientDrawable)
-            bottomSheetFullLyricView.background = lyricGradientDrawable
     }
 
     private suspend fun applyColorScheme(animate: Boolean = true) {

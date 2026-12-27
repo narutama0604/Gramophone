@@ -21,6 +21,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.util.AttributeSet
 import android.view.ViewGroup
+import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -32,13 +33,13 @@ import androidx.media3.common.Player
 import androidx.preference.PreferenceManager
 import org.akanework.gramophone.R
 import org.akanework.gramophone.logic.GramophonePlaybackService
+import org.akanework.gramophone.logic.dpToPx
 import org.akanework.gramophone.logic.getBooleanStrict
 import org.akanework.gramophone.logic.ui.MyRecyclerView
 import org.akanework.gramophone.logic.utils.SemanticLyrics
 import org.akanework.gramophone.ui.MainActivity
 import org.akanework.gramophone.ui.MediaControllerViewModel
 import kotlin.math.max
-import androidx.core.view.isVisible
 import org.akanework.gramophone.logic.updateMargin
 
 class LyricsView(context: Context, attrs: AttributeSet?) : FrameLayout(context, attrs),
@@ -62,11 +63,11 @@ class LyricsView(context: Context, attrs: AttributeSet?) : FrameLayout(context, 
 
     init {
         ViewCompat.setOnApplyWindowInsetsListener(this) { v, insets ->
-            val myInsets = insets.getInsets(
-                WindowInsetsCompat.Type.systemBars()
-                        or WindowInsetsCompat.Type.displayCutout()
-            )
-            v.setPadding(myInsets.left, myInsets.top, myInsets.right, myInsets.bottom)
+            // Mod (lyrics redesign): this view is inset by layout margins
+            // (below the header, above the controls) by FullBottomSheet,
+            // which already accounts for the status bar, so no inset
+            // padding of its own.
+            v.setPadding(0, 0, 0, 0)
             return@setOnApplyWindowInsetsListener WindowInsetsCompat.Builder(insets)
                 .setInsets(
                     WindowInsetsCompat.Type.systemBars()
@@ -173,9 +174,51 @@ class LyricsView(context: Context, attrs: AttributeSet?) : FrameLayout(context, 
     }
 
     private fun updateFullPlayerVisibility() {
-        fullPlayer.visibilityDueToLyrics = if (isVisible && alpha == 1f && scaleX == 1f &&
-            scaleY == 1f && translationX == 0f && translationY == 0f && !hasTransientState())
-                GONE else VISIBLE
+        // Mod (lyrics redesign): the player stays visible underneath the
+        // lyrics; its cover/title/controls transform into the lyrics
+        // screen's header and bottom controls, so it must never be
+        // hidden by the lyrics overlay.
+        fullPlayer.visibilityDueToLyrics = VISIBLE
+    }
+
+    /**
+     * Mod: entrance for the lyrics content. NewLyricsView animates each
+     * line; the legacy RecyclerView falls back to a whole-view rise/fade.
+     */
+    fun startEntranceAnimation(animate: Boolean) {
+        animate().cancel()
+        alpha = 1f
+        scaleX = 1f
+        scaleY = 1f
+        translationX = 0f
+        translationY = 0f
+        if (!animate) {
+            newView?.cancelEntranceExitAnimations()
+            return
+        }
+        if (newView != null) {
+            newView!!.startEntranceAnimation()
+        } else {
+            alpha = 0f
+            translationY = 48f.dpToPx(context)
+            animate().alpha(1f).translationY(0f).setDuration(500)
+                .setInterpolator(PathInterpolator(0.2f, 0f, 0f, 1f)).start()
+        }
+    }
+
+    /** Mod: exit counterpart; the caller hides the view after 350ms. */
+    fun startExitAnimation(animate: Boolean) {
+        animate().cancel()
+        if (!animate) {
+            newView?.cancelEntranceExitAnimations()
+            return
+        }
+        if (newView != null) {
+            newView!!.startExitAnimation()
+        } else {
+            animate().alpha(0f).translationY(48f.dpToPx(context)).setDuration(350)
+                .setInterpolator(PathInterpolator(0.3f, 0f, 0f, 1f)).start()
+        }
     }
 
     override fun setHasTransientState(hasTransientState: Boolean) {

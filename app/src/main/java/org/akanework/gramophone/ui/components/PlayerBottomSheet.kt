@@ -37,7 +37,6 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnLayout
 import androidx.core.view.doOnNextLayout
-import androidx.core.view.isVisible
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.media3.common.MediaItem
@@ -55,7 +54,6 @@ import org.akanework.gramophone.BuildConfig
 import org.akanework.gramophone.R
 import org.akanework.gramophone.logic.clone
 import org.akanework.gramophone.logic.dpToPx
-import org.akanework.gramophone.logic.fadOutAnimation
 import org.akanework.gramophone.logic.ui.MyBottomSheetBehavior
 import org.akanework.gramophone.ui.MainActivity
 
@@ -228,7 +226,7 @@ class PlayerBottomSheet private constructor(
                 MaterialBottomContainerBackHelper(fullPlayer.bottomSheetFullLyricView)
             bottomSheetBackCallback = object : OnBackPressedCallback(enabled = false) {
                 override fun handleOnBackStarted(backEvent: BackEventCompat) {
-                    if (fullPlayer.bottomSheetFullLyricView.isVisible) {
+                    if (fullPlayer.isLyricsOpen) {
                         @SuppressLint("RestrictedApi")
                         lyricsBackHelper!!.startBackProgress(backEvent)
                     } else {
@@ -237,7 +235,7 @@ class PlayerBottomSheet private constructor(
                 }
 
                 override fun handleOnBackProgressed(backEvent: BackEventCompat) {
-                    if (fullPlayer.bottomSheetFullLyricView.isVisible) {
+                    if (fullPlayer.isLyricsOpen) {
                         @SuppressLint("RestrictedApi")
                         lyricsBackHelper!!.updateBackProgress(backEvent)
                     } else {
@@ -246,13 +244,13 @@ class PlayerBottomSheet private constructor(
                 }
 
                 override fun handleOnBackPressed() {
-                    if (fullPlayer.bottomSheetFullLyricView.isVisible) {
+                    if (fullPlayer.isLyricsOpen) {
                         @SuppressLint("RestrictedApi")
                         val backEvent = lyricsBackHelper!!.onHandleBackInvoked()
                         if (backEvent == null || backEvent.progress == 0f
                             || Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE
                         ) {
-                            fullPlayer.bottomSheetFullLyricView.fadOutAnimation(FullBottomSheet.LYRIC_FADE_TRANSITION_SEC)
+                            fullPlayer.closeLyrics()
                             return
                         }
                         @SuppressLint("RestrictedApi")
@@ -260,7 +258,7 @@ class PlayerBottomSheet private constructor(
                             backEvent,
                             object : AnimatorListenerAdapter() {
                                 override fun onAnimationStart(animation: Animator) {
-                                    fullPlayer.bottomSheetFullLyricView.fadOutAnimation(FullBottomSheet.LYRIC_FADE_TRANSITION_SEC)
+                                    fullPlayer.closeLyrics()
                                 }
                             })
                     } else {
@@ -269,7 +267,7 @@ class PlayerBottomSheet private constructor(
                 }
 
                 override fun handleOnBackCancelled() {
-                    if (fullPlayer.bottomSheetFullLyricView.isVisible) {
+                    if (fullPlayer.isLyricsOpen) {
                         @SuppressLint("RestrictedApi")
                         lyricsBackHelper!!.cancelBackProgress()
                     } else {

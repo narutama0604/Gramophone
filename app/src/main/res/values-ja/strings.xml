@@ -517,10 +517,10 @@
     <string name="another_with_name">名前はすでに使用されています</string>
     <string name="settings_font_size">フォントサイズ</string>
     <string name="set">設定</string>
-    <string name="timer_eos">曲が終わるまで待機</string>
+    <string name="timer_eos">曲の終わりまで待つ</string>
     <string name="timer_end_of_this_song">この曲の終わり</string>
     <string name="other">カスタム</string>
-    <string name="unset">未設定</string>
+    <string name="unset">解除</string>
     <string name="timer_hint">音楽を一時停止する時間…</string>
     <plurals name="minutes">
         <item quantity="other">%d 分</item>

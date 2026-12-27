@@ -3,6 +3,7 @@
      preset chips + start button + wait-until-song-end switch). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/timer_sheet_root"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
@@ -39,9 +40,10 @@
             android:layout_height="wrap_content"
             android:background="@null"
             android:gravity="center"
+            android:imeOptions="actionDone"
             android:importantForAutofill="no"
             android:inputType="number"
-            android:maxLength="4"
+            android:maxLength="3"
             android:minWidth="96dp"
             android:selectAllOnFocus="true"
             android:text="30"
@@ -58,16 +60,26 @@
             android:textColor="?attr/colorOnSurfaceVariant" />
     </LinearLayout>
 
+    <!-- Thick track with a vertical-bar thumb (M3 Expressive slider).
+         valueFrom/valueTo/value/stepSize are android: attrs on Slider;
+         track/thumb sizing is app:. -->
     <com.google.android.material.slider.Slider
         android:id="@+id/timer_slider"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:contentDescription="@string/timer"
-        android:valueFrom="1"
+        android:valueFrom="5"
         android:valueTo="120"
         android:value="30"
-        android:stepSize="1" />
+        android:stepSize="1"
+        app:labelBehavior="gone"
+        app:thumbHeight="44dp"
+        app:thumbWidth="4dp"
+        app:trackHeight="16dp" />
 
+    <!-- Connected button group: no gaps, -1dp overlap so adjacent
+         outlines share one stroke; the group squares off inner corners.
+         Tapping any button starts the timer immediately (see code). -->
     <com.google.android.material.button.MaterialButtonToggleGroup
         android:id="@+id/timer_chip_group"
         android:layout_width="match_parent"
@@ -89,7 +101,7 @@
             style="@style/Widget.Material3.Button.OutlinedButton"
             android:layout_width="0dp"
             android:layout_height="48dp"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="-1dp"
             android:layout_weight="1"
             android:checkable="true"
             android:text="@string/timer_chip_30" />
@@ -99,7 +111,7 @@
             style="@style/Widget.Material3.Button.OutlinedButton"
             android:layout_width="0dp"
             android:layout_height="48dp"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="-1dp"
             android:layout_weight="1"
             android:checkable="true"
             android:text="@string/timer_chip_60" />
@@ -109,7 +121,7 @@
             style="@style/Widget.Material3.Button.OutlinedButton"
             android:layout_width="0dp"
             android:layout_height="48dp"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="-1dp"
             android:layout_weight="1.4"
             android:checkable="true"
             android:text="@string/timer_chip_end" />

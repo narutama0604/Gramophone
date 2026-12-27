@@ -435,6 +435,7 @@
             android:layout_weight="1"
             android:background="@drawable/rp_buttons"
             android:checkable="true"
+            app:toggleCheckedStateOnClick="false"
             android:contentDescription="@string/dialog_lyrics"
             android:insetLeft="0dp"
             android:insetTop="0dp"
