@@ -24,11 +24,17 @@
         android:clipToPadding="false"
         android:visibility="gone" />
 
+    <!-- Lyrics overlay. FullBottomSheet insets this frame between the
+         header and the slider via layout margins while lyrics are open;
+         the frame itself must never consume touches meant for the
+         player controls underneath. -->
     <FrameLayout
         android:id="@+id/lyric_framelayout"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:alpha="0"
+        android:clickable="false"
+        android:focusable="false"
         android:visibility="gone">
 
         <org.akanework.gramophone.ui.components.LyricsView
@@ -36,8 +42,10 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:background="@android:color/transparent"
+            android:clickable="false"
             android:clipChildren="false"
             android:clipToPadding="false"
+            android:focusable="false"
             android:keepScreenOn="true"
             android:visibility="gone"
             tools:listitem="@layout/lyrics" />

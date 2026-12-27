@@ -19,10 +19,13 @@ package org.akanework.gramophone.ui.components
 
 import android.content.Context
 import android.util.AttributeSet
+import android.animation.ValueAnimator
+import android.view.View
+import android.view.animation.PathInterpolator
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.content.res.AppCompatResources
-import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.view.HapticFeedbackConstantsCompat
 import androidx.core.view.ViewCompat
 import androidx.media3.common.MediaItem
@@ -37,6 +40,7 @@ import coil3.request.allowHardware
 import coil3.request.error
 import coil3.size.Scale
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.color.MaterialColors
 import org.akanework.gramophone.R
 import org.akanework.gramophone.logic.playOrPause
 import org.akanework.gramophone.logic.startAnimation
@@ -48,7 +52,7 @@ class PreviewBottomSheet(
     defStyleAttr: Int,
     defStyleRes: Int
 ) :
-    ConstraintLayout(context, attrs, defStyleAttr, defStyleRes), Player.Listener {
+    LinearLayout(context, attrs, defStyleAttr, defStyleRes), Player.Listener {
     private val activity
         get() = context as MainActivity
     private val instance: MediaController?
@@ -58,6 +62,12 @@ class PreviewBottomSheet(
     private val bottomSheetPreviewSubtitle: TextView
     private val bottomSheetPreviewControllerButton: MaterialButton
     private val bottomSheetPreviewNextButton: MaterialButton
+    // Mod (home redesign): dock tabs (home / search / library).
+    private val dockTabs: List<LinearLayout>
+    private val dockTabLabels: List<TextView>
+    private var dockTabAnimator: ValueAnimator? = null
+    var selectedDockTab: Int = 0
+        private set
 
     constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int) :
             this(context, attrs, defStyleAttr, 0)
@@ -81,6 +91,28 @@ class PreviewBottomSheet(
             ViewCompat.performHapticFeedback(it, HapticFeedbackConstantsCompat.CONTEXT_CLICK)
             instance?.seekToNext()
         }
+
+        dockTabs = listOf(
+            findViewById(R.id.dock_tab_home),
+            findViewById(R.id.dock_tab_search),
+            findViewById(R.id.dock_tab_library)
+        )
+        dockTabLabels = listOf(
+            findViewById(R.id.dock_tab_home_label),
+            findViewById(R.id.dock_tab_search_label),
+            findViewById(R.id.dock_tab_library_label)
+        )
+        dockTabs.forEachIndexed { index, tab ->
+            tab.setOnClickListener {
+                ViewCompat.performHapticFeedback(it, HapticFeedbackConstantsCompat.CONTEXT_CLICK)
+                activity.selectDockTab(index)
+            }
+        }
+        findViewById<View>(R.id.dock_mini_row).setOnClickListener {
+            if ((instance?.mediaItemCount ?: 0) > 0)
+                activity.playerBottomSheet.open()
+        }
+        applyDockTabState(0, animate = false)
 
         activity.controllerViewModel.addRecreationalPlayerListener(activity.lifecycle, this) {
             onPlaybackStateChanged(instance?.playbackState ?: Player.STATE_IDLE)
@@ -127,6 +159,61 @@ class PreviewBottomSheet(
                 mediaItem?.mediaMetadata?.artist ?: context.getString(R.string.unknown_artist)
         } else {
             bottomSheetPreviewCover.dispose()
+            bottomSheetPreviewTitle.text = context.getString(R.string.dock_no_track)
+            bottomSheetPreviewSubtitle.text = ""
+        }
+    }
+
+    /**
+     * Mod (home redesign): dock tab selection. The selected tab
+     * stretches to about twice the width and shows its label;
+     * weights animate over 350ms with cubic-bezier(0.2, 0, 0, 1)
+     * (EB mock). Colours come from Material You theme attrs.
+     */
+    fun applyDockTabState(index: Int, animate: Boolean = true) {
+        selectedDockTab = index
+        val selectedBg = AppCompatResources.getDrawable(
+            context, R.drawable.bg_dock_tab_selected
+        )
+        val onSelected = MaterialColors.getColor(
+            this, com.google.android.material.R.attr.colorOnSecondaryContainer
+        )
+        val onSurfaceVariant = MaterialColors.getColor(
+            this, com.google.android.material.R.attr.colorOnSurfaceVariant
+        )
+        dockTabs.forEachIndexed { i, tab ->
+            val selected = i == index
+            tab.background = if (selected) selectedBg?.constantState?.newDrawable() else null
+            dockTabLabels[i].visibility = if (selected) View.VISIBLE else View.GONE
+            dockTabLabels[i].setTextColor(if (selected) onSelected else onSurfaceVariant)
+            (tab.getChildAt(0) as? ImageView)?.setColorFilter(
+                if (selected) onSelected else onSurfaceVariant
+            )
+        }
+        dockTabAnimator?.cancel()
+        val starts = dockTabs.map {
+            (it.layoutParams as LayoutParams).weight
+        }
+        val targets = dockTabs.indices.map { if (it == index) 2f else 1f }
+        if (!animate) {
+            dockTabs.forEachIndexed { i, tab ->
+                (tab.layoutParams as LayoutParams).weight = targets[i]
+            }
+            requestLayout()
+            return
+        }
+        dockTabAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 350L
+            interpolator = PathInterpolator(0.2f, 0f, 0f, 1f)
+            addUpdateListener { anim ->
+                val f = anim.animatedValue as Float
+                dockTabs.forEachIndexed { i, tab ->
+                    (tab.layoutParams as LayoutParams).weight =
+                        starts[i] + (targets[i] - starts[i]) * f
+                }
+                requestLayout()
+            }
+            start()
         }
     }
 }

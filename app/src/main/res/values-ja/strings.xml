@@ -605,4 +605,14 @@
     <string name="batch_track_count">%s曲</string>
     <string name="mq_unpin_queue">キューのピン留めを解除</string>
     <string name="mq_pin_queue">キューをピン留め</string>
+    <!-- Mod: home shelves -->
+    <string name="home_shelf_recently_played">最近聞いた</string>
+    <string name="home_shelf_today">今日のおすすめ</string>
+    <string name="home_shelf_most_played">よく聞く</string>
+    <string name="home_shelf_recent_albums">最近追加したアルバム</string>
+    <string name="home_empty_library">まだ曲がありません</string>
+    <string name="dock_home">ホーム</string>
+    <string name="dock_search">検索</string>
+    <string name="dock_library">ライブラリ</string>
+    <string name="dock_no_track">曲を選んでね</string>
 </resources>

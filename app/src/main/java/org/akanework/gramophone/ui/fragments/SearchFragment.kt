@@ -102,7 +102,13 @@ class SearchFragment : BaseFragment(true) {
         }
 
         returnButton.setOnClickListener {
-            requireActivity().supportFragmentManager.popBackStack()
+            // Mod (home redesign): search is a dock tab; back goes
+            // to the home tab (or pops if pushed by an intent).
+            val activity = requireActivity() as org.akanework.gramophone.ui.MainActivity
+            if (activity.supportFragmentManager.backStackEntryCount > 0)
+                activity.supportFragmentManager.popBackStack()
+            else
+                activity.selectDockTab(MainTabsFragment.TAB_HOME)
         }
         searchBar.setOnClickListener {
             requireActivity().showKeyboard(editText)

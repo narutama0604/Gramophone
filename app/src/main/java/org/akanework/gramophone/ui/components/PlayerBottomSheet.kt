@@ -94,8 +94,13 @@ class PlayerBottomSheet private constructor(
                 field = value
                 // TODO: this should be animated with predictive back once we switch to a better
                 //  back stack.
+                // Mod (home redesign): the preview is now the bottom
+                // dock (mini player + tabs), so it stays visible at
+                // least collapsed even with an empty queue. Fragments
+                // that do not want the player (wantsPlayer=false)
+                // still hide it.
                 standardBottomSheetBehavior?.state =
-                    if ((instance?.mediaItemCount ?: 0) > 0 && value) {
+                    if (value) {
                         if (standardBottomSheetBehavior?.state
                             != BottomSheetBehavior.STATE_EXPANDED
                         )
@@ -127,6 +132,8 @@ class PlayerBottomSheet private constructor(
     }
 
     fun open() {
+        // Mod (home redesign): no track, no full player.
+        if ((instance?.mediaItemCount ?: 0) <= 0) return
         if (standardBottomSheetBehavior!!.state == BottomSheetBehavior.STATE_COLLAPSED) {
             standardBottomSheetBehavior!!.state = BottomSheetBehavior.STATE_EXPANDED
         }
@@ -400,7 +407,8 @@ class PlayerBottomSheet private constructor(
         mediaItem: MediaItem?,
         reason: Int,
     ) {
-        val shouldBeHidden = (instance?.mediaItemCount ?: 0) <= 0 || !visible
+        // Mod (home redesign): dock stays up without a queue.
+        val shouldBeHidden = !visible
         CoroutineScope(Dispatchers.Main).launch {
             while (standardBottomSheetBehavior?.state == BottomSheetBehavior.STATE_SETTLING) {
                 delay(100)

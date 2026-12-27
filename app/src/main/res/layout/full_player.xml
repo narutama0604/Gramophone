@@ -44,6 +44,8 @@
     <!-- TODO can we get rid of weight? does that even do anything in a ConstraintLayout parent? -->
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/controls"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
@@ -60,6 +62,8 @@
              title's first line, with no fixed offset. -->
         <LinearLayout
             android:id="@+id/textLayout"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginHorizontal="36dp"
@@ -70,9 +74,13 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent">
 
+            <!-- clipChildren=false: title/favourite are transformed into
+                 the lyrics header, outside this row's bounds -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:clipChildren="false"
+                android:clipToPadding="false"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 

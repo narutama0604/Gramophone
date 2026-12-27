@@ -1,105 +1,204 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Mod (home redesign): bottom dock. Upper row is the mini
+     player (jacket tone), lower row is Home / Search / Library
+     tabs. The capsule background (36dp) is set by
+     PlayerBottomSheet via bg_preview_player. -->
 <merge xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/preview_player"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    tools:parentTag="androidx.constraintlayout.widget.ConstraintLayout">
+    android:orientation="vertical"
+    tools:parentTag="android.widget.LinearLayout">
 
-    <com.google.android.material.card.MaterialCardView
-        android:id="@+id/preview_album_frame"
-        style="?materialCardViewFilledStyle"
-        android:layout_width="50dp"
-        android:layout_height="50dp"
-        android:layout_marginStart="12dp"
-        android:layout_marginTop="8dp"
-        android:layout_marginBottom="8dp"
-        android:backgroundTint="?attr/colorSurfaceContainer"
-        app:cardCornerRadius="@dimen/list_round_corner_size"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent">
-
-        <ImageView
-            android:id="@+id/preview_album_cover"
-            android:layout_width="50dp"
-            android:layout_height="50dp"
-            android:contentDescription="@string/dialog_album"
-            android:scaleType="centerCrop"
-            app:srcCompat="@drawable/ic_default_cover" />
-
-    </com.google.android.material.card.MaterialCardView>
-
-    <!-- TODO remove useless LinearLayout -->
     <LinearLayout
-        android:layout_width="0dp"
+        android:id="@+id/dock_mini_row"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="14dp"
-        android:layout_marginBottom="1dp"
-        android:orientation="vertical"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toStartOf="@id/preview_control"
-        app:layout_constraintStart_toEndOf="@id/preview_album_frame"
-        app:layout_constraintTop_toTopOf="parent">
+        android:layout_margin="8dp"
+        android:background="@drawable/bg_dock_mini"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="8dp">
 
-        <org.akanework.gramophone.ui.components.MarqueeTextView
-            android:id="@+id/preview_song_name"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:textColor="?attr/colorOnSurface"
-            android:textSize="17sp"
-            tools:text="Example title" />
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/preview_album_frame"
+            style="?materialCardViewFilledStyle"
+            android:layout_width="52dp"
+            android:layout_height="52dp"
+            android:backgroundTint="?attr/colorSurfaceContainer"
+            app:cardCornerRadius="26dp"
+            app:strokeWidth="0dp">
 
-        <org.akanework.gramophone.ui.components.MarqueeTextView
-            android:id="@+id/preview_artist_name"
-            android:layout_width="wrap_content"
+            <ImageView
+                android:id="@+id/preview_album_cover"
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:contentDescription="@string/dialog_album"
+                android:scaleType="centerCrop"
+                app:srcCompat="@drawable/ic_default_cover" />
+
+        </com.google.android.material.card.MaterialCardView>
+
+        <LinearLayout
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:textColor="?attr/colorOnSurfaceVariant"
-            tools:text="Example Artist" />
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <org.akanework.gramophone.ui.components.MarqueeTextView
+                android:id="@+id/preview_song_name"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="?attr/colorOnPrimaryContainer"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                tools:text="Example title" />
+
+            <org.akanework.gramophone.ui.components.MarqueeTextView
+                android:id="@+id/preview_artist_name"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="?attr/colorOnPrimaryContainer"
+                android:textSize="13sp"
+                tools:text="Example Artist" />
+        </LinearLayout>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/preview_control"
+            android:layout_width="72dp"
+            android:layout_height="52dp"
+            android:backgroundTint="?attr/colorPrimary"
+            android:contentDescription="@string/play"
+            android:insetLeft="0dp"
+            android:insetTop="0dp"
+            android:insetRight="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            app:cornerRadius="20dp"
+            app:icon="@drawable/play_anim"
+            app:iconGravity="textStart"
+            app:iconPadding="0dp"
+            app:iconSize="24dp"
+            app:iconTint="?attr/colorOnPrimary"
+            app:tooltipText="@string/play" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/preview_next"
+            android:layout_width="44dp"
+            android:layout_height="52dp"
+            android:layout_marginStart="6dp"
+            android:backgroundTint="?attr/colorOnPrimaryContainer"
+            android:contentDescription="@string/skip_next"
+            android:insetLeft="0dp"
+            android:insetTop="0dp"
+            android:insetRight="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            app:cornerRadius="20dp"
+            app:icon="@drawable/ic_skip_next"
+            app:iconGravity="textStart"
+            app:iconPadding="0dp"
+            app:iconSize="22dp"
+            app:iconTint="?attr/colorPrimaryContainer"
+            app:tooltipText="@string/skip_next" />
     </LinearLayout>
 
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/preview_control"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:layout_marginStart="16dp"
-        android:background="@drawable/rp_buttons"
-        android:contentDescription="@string/play"
-        android:insetLeft="0dp"
-        android:insetTop="0dp"
-        android:insetRight="0dp"
-        android:insetBottom="0dp"
-        app:icon="@drawable/play_anim"
-        app:iconGravity="textStart"
-        app:iconPadding="0dp"
-        app:iconSize="24dp"
-        app:iconTint="?attr/colorOnSurface"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toStartOf="@id/preview_next"
-        app:layout_constraintTop_toTopOf="parent"
-        app:tooltipText="@string/play" />
+    <LinearLayout
+        android:id="@+id/dock_tab_row"
+        android:layout_width="match_parent"
+        android:layout_height="64dp"
+        android:layout_marginStart="10dp"
+        android:layout_marginEnd="10dp"
+        android:layout_marginBottom="8dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/preview_next"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:layout_marginStart="16dp"
-        android:layout_marginEnd="8dp"
-        android:background="@drawable/rp_buttons"
-        android:contentDescription="@string/skip_next"
-        android:insetLeft="0dp"
-        android:insetTop="0dp"
-        android:insetRight="0dp"
-        android:insetBottom="0dp"
-        app:icon="@drawable/ic_skip_next"
-        app:iconGravity="textStart"
-        app:iconPadding="0dp"
-        app:iconSize="24dp"
-        app:iconTint="?attr/colorOnSurface"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintTop_toTopOf="parent"
-        app:tooltipText="@string/skip_next" />
+        <LinearLayout
+            android:id="@+id/dock_tab_home"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="2"
+            android:background="@drawable/bg_dock_tab_selected"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="horizontal">
 
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:contentDescription="@string/dock_home"
+                android:src="@drawable/ic_home_dock" />
+
+            <TextView
+                android:id="@+id/dock_tab_home_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="@string/dock_home"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/dock_tab_search"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:contentDescription="@string/dock_search"
+                android:src="@drawable/ic_search" />
+
+            <TextView
+                android:id="@+id/dock_tab_search_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="@string/dock_search"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/dock_tab_library"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:contentDescription="@string/dock_library"
+                android:src="@drawable/ic_album" />
+
+            <TextView
+                android:id="@+id/dock_tab_library_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="@string/dock_library"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+        </LinearLayout>
+    </LinearLayout>
 </merge>

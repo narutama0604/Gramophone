@@ -1395,4 +1395,14 @@ supporting local search. This string is displayed in the search bar when using G
     <string name="batch_metadata_summary">Done: wrote %1$d songs · failed %2$d</string>
     <string name="tag_search_query_hint">Search query (editable)</string>
     <string name="batch_track_count">%s tracks</string>
+    <!-- Mod: home shelves -->
+    <string name="home_shelf_recently_played">Recently played</string>
+    <string name="home_shelf_today">Today\'s picks</string>
+    <string name="home_shelf_most_played">Most played</string>
+    <string name="home_shelf_recent_albums">Recently added albums</string>
+    <string name="home_empty_library">No songs yet</string>
+    <string name="dock_home">Home</string>
+    <string name="dock_search">Search</string>
+    <string name="dock_library">Library</string>
+    <string name="dock_no_track">Pick a song</string>
 </resources>

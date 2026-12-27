@@ -21,7 +21,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.RenderEffect
 import android.graphics.RenderNode
@@ -126,10 +125,27 @@ class NewLyricsView(context: Context, attrs: AttributeSet?) : ScrollingView2(con
     private var entranceStartMs = -1L
     private var exitStartMs = -1L
     private val entranceInterpolator = PathInterpolator(0.2f, 0f, 0f, 1f)
-    private val blurPaint = Paint()
     // Paint has no renderEffect; blur is applied via a RenderNode.
-    private val blurNode: RenderNode? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) RenderNode("lyricsBlur") else null
+    // Mod (lyrics bugfix): a *pool* of blur nodes, one per use within a
+    // frame. canvas.drawRenderNode() records the node by reference, so
+    // re-recording a single shared node for a second line in the same
+    // frame (previous + next line are both "highlight" during the
+    // fade/blur transition at a line switch, and a translation line
+    // highlights together with its main line) retroactively changed
+    // what the first draw showed: the two lines overlapped/duplicated
+    // for the ~450ms blur transition. The pool index resets each frame;
+    // reusing a node from a previous frame is fine.
+    private val blurNodePool = mutableListOf<RenderNode>()
+    private var blurNodePoolIndex = 0
+
+    private fun nextBlurNode(): RenderNode? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q)
+            return null
+        if (blurNodePoolIndex >= blurNodePool.size)
+            blurNodePool.add(RenderNode("lyricsBlur${blurNodePool.size}"))
+        return blurNodePool[blurNodePoolIndex++]
+    }
+
     private var cachedNearBlur: RenderEffect? = null
     private var cachedFarBlur: RenderEffect? = null
 
@@ -467,6 +483,8 @@ class NewLyricsView(context: Context, attrs: AttributeSet?) : ScrollingView2(con
         if (exitStartMs >= 0 && cat - exitStartMs > 600)
             exitStartMs = -1L
         var visibleLineIndex = 0
+        // Each blur draw this frame gets its own RenderNode (see pool).
+        blurNodePoolIndex = 0
         spForRender!!.second.forEachIndexed { i, it ->
             var spanEnd = -1
             var spanStartGradient = -1
@@ -646,9 +664,17 @@ class NewLyricsView(context: Context, attrs: AttributeSet?) : ScrollingView2(con
                     (it.layout.height.toFloat() / hlScaleFactor - it.layout.height.toFloat()) / 2)
             val culled = culledDown || scrollY - paddingTop > heightSoFar +
                     it.layout.height.toFloat() + it.paddingBottom
+            // Mod (lyrics bugfix): track the save() below explicitly so
+            // the matching restore() at the end of this line's drawing
+            // is exactly paired with it, whatever highlight/culled/
+            // alignment combination this line has. An unbalanced restore
+            // would pop the outer transform and shift every following
+            // line, making lines overlap.
+            var savedForScaleOrAlignment = false
             if (!culled) {
                 if (highlight) {
                     canvas.save()
+                    savedForScaleOrAlignment = true
                     canvas.scale(1f / hlScaleFactor, 1f / hlScaleFactor)
                     if (it.theWords != null) {
                         wordIdx = it.theWords.indexOfLast { it.timeRange.first <= posForRender }
@@ -700,8 +726,10 @@ class NewLyricsView(context: Context, attrs: AttributeSet?) : ScrollingView2(con
                     }
                 }
                 if (!alignmentNormal) {
-                    if (!highlight)
+                    if (!highlight) {
                         canvas.save()
+                        savedForScaleOrAlignment = true
+                    }
                     if (it.layout.alignment != Layout.Alignment.ALIGN_CENTER)
                         canvas.translate(width * (1 - smallSizeFactor / hlScaleFactor), 0f)
                     else // Layout.Alignment.ALIGN_CENTER
@@ -862,9 +890,13 @@ class NewLyricsView(context: Context, attrs: AttributeSet?) : ScrollingView2(con
                         defaultTextPaint.isFakeBoldText = true
                         translationTextPaint.isFakeBoldText = true
                         translationBackgroundTextPaint.isFakeBoldText = true
-                        if (blurEffect != null && blurNode != null &&
+                        // Own node for this draw; never share one within
+                        // a frame (see blurNodePool).
+                        val blurNode = if (blurEffect != null &&
                             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                        ) {
+                        ) nextBlurNode() else null
+                        if (blurEffect != null && blurNode != null &&
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                             // Blur is still animating away on the line that
                             // just became current. Paint has no
                             // renderEffect, so record into a RenderNode.
@@ -876,7 +908,10 @@ class NewLyricsView(context: Context, attrs: AttributeSet?) : ScrollingView2(con
                             if (lineAlpha < 1f)
                                 canvas.saveLayerAlpha(layerBounds, (lineAlpha * 255).toInt())
                             canvas.drawRenderNode(blurNode)
-                            blurNode.setRenderEffect(null)
+                            // Do not clear the effect here: the node is
+                            // drawn by reference, so mutating it now
+                            // would change this frame's rendering. It is
+                            // overwritten before its next use.
                         } else {
                             if (lineAlpha < 1f)
                                 canvas.saveLayerAlpha(layerBounds, (lineAlpha * 255).toInt())
@@ -898,26 +933,35 @@ class NewLyricsView(context: Context, attrs: AttributeSet?) : ScrollingView2(con
                         if (lineAlpha < 1f)
                             canvas.saveLayerAlpha(layerBounds, (lineAlpha * 255).toInt())
                         canvas.drawRenderNode(node!!)
-                    } else if (blurEffect != null && blurNode != null &&
-                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                    ) {
-                        blurNode.setPosition(0, 0, width.toInt(), it.layout.height)
-                        val nodeCanvas = blurNode.beginRecording()
-                        it.layout.draw(nodeCanvas)
-                        blurNode.endRecording()
-                        blurNode.setRenderEffect(blurEffect)
-                        if (lineAlpha < 1f)
-                            canvas.saveLayerAlpha(layerBounds, (lineAlpha * 255).toInt())
-                        canvas.drawRenderNode(blurNode)
-                        blurNode.setRenderEffect(null)
                     } else {
-                        if (lineAlpha < 1f)
-                            canvas.saveLayerAlpha(layerBounds, (lineAlpha * 255).toInt())
-                        it.layout.draw(canvas)
+                        // Own node for this draw; never share one within
+                        // a frame (see blurNodePool).
+                        val blurNode = if (blurEffect != null &&
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                        ) nextBlurNode() else null
+                        if (blurEffect != null && blurNode != null &&
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            blurNode.setPosition(0, 0, width.toInt(), it.layout.height)
+                            val nodeCanvas = blurNode.beginRecording()
+                            it.layout.draw(nodeCanvas)
+                            blurNode.endRecording()
+                            blurNode.setRenderEffect(blurEffect)
+                            if (lineAlpha < 1f)
+                                canvas.saveLayerAlpha(layerBounds, (lineAlpha * 255).toInt())
+                            canvas.drawRenderNode(blurNode)
+                            // Do not clear the effect here: the node is
+                            // drawn by reference, so mutating it now
+                            // would change this frame's rendering. It is
+                            // overwritten before its next use.
+                        } else {
+                            if (lineAlpha < 1f)
+                                canvas.saveLayerAlpha(layerBounds, (lineAlpha * 255).toInt())
+                            it.layout.draw(canvas)
+                        }
                     }
                     canvas.restoreToCount(saveCount)
                 }
-                if (highlight || !alignmentNormal)
+                if (savedForScaleOrAlignment)
                     canvas.restore()
             }
             canvas.translate(0f, (it.layout.height.toFloat()) / hlScaleFactor -

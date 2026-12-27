@@ -95,9 +95,11 @@ import org.akanework.gramophone.logic.postAtFrontOfQueueAsync
 import org.akanework.gramophone.logic.ui.BaseActivity
 import org.akanework.gramophone.ui.adapters.PlaylistAdapter
 import org.akanework.gramophone.ui.components.PlayerBottomSheet
+import org.akanework.gramophone.ui.components.PreviewBottomSheet
 import org.akanework.gramophone.ui.fragments.BaseFragment
 import org.akanework.gramophone.ui.fragments.GeneralSubFragment
 import org.akanework.gramophone.ui.fragments.SearchFragment
+import org.akanework.gramophone.ui.fragments.MainTabsFragment
 import org.akanework.gramophone.ui.fragments.ViewPagerFragment
 import org.nift4.mediastorecompat.MediaStoreCompat
 import uk.akane.libphonograph.dynamicitem.Favorite
@@ -716,8 +718,25 @@ class MainActivity : BaseActivity() {
     }
 
     override fun onSearchRequested(): Boolean {
-        startFragment(SearchFragment())
+        // Mod (home redesign): search lives in the dock tab now.
+        selectDockTab(MainTabsFragment.TAB_SEARCH)
         return true
+    }
+
+    /**
+     * Mod (home redesign): switch the dock page (home / search /
+     * library), popping any pushed sub-fragment first so the dock
+     * always lands on a top-level page.
+     */
+    fun selectDockTab(index: Int) {
+        if (supportFragmentManager.backStackEntryCount > 0)
+            supportFragmentManager.popBackStackImmediate(
+                null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE
+            )
+        (supportFragmentManager.findFragmentById(R.id.container) as? MainTabsFragment)
+            ?.selectTab(index)
+        findViewById<PreviewBottomSheet>(R.id.preview_player)
+            ?.applyDockTabState(index)
     }
 
     override fun onSearchRequested(searchEvent: SearchEvent?): Boolean {

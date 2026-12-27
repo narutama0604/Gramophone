@@ -744,21 +744,58 @@ class FullBottomSheet
             bottomSheetDurationFrame.height - dp(2f)
         val sliderTop = sliderBottom - bottomSheetSliderFrame.height
         val bottomMargin = max(0, (height - sliderTop + dp(6f)).toInt())
-        val lp = bottomSheetFullLyricView.layoutParams as? FrameLayout.LayoutParams ?: return
-        if (lp.topMargin != topMargin || lp.bottomMargin != bottomMargin ||
-            lp.leftMargin != 0 || lp.rightMargin != 0
+        // Mod (lyrics bugfix): inset the overlay *frame* itself, not just
+        // the LyricsView inside it. The frame used to stay match_parent
+        // over the whole player, so the full-screen layer sat on top of
+        // the bottom controls and absorbed their touches (only the
+        // slider, which disallows parent interception, still worked).
+        // With the frame strictly between header and slider and not
+        // clickable/focusable, touches outside it fall through to the
+        // player underneath.
+        val lyricView = bottomSheetFullLyricView
+        val frame = lyricView.parent as? View ?: return
+        frame.isClickable = false
+        frame.isFocusable = false
+        lyricView.isClickable = false
+        lyricView.isFocusable = false
+        val frameLp = frame.layoutParams as? FrameLayout.LayoutParams ?: return
+        if (frameLp.topMargin != topMargin || frameLp.bottomMargin != bottomMargin ||
+            frameLp.leftMargin != 0 || frameLp.rightMargin != 0
         ) {
-            lp.topMargin = topMargin
-            lp.bottomMargin = bottomMargin
-            lp.leftMargin = 0
-            lp.rightMargin = 0
-            bottomSheetFullLyricView.layoutParams = lp
+            frameLp.topMargin = topMargin
+            frameLp.bottomMargin = bottomMargin
+            frameLp.leftMargin = 0
+            frameLp.rightMargin = 0
+            frame.layoutParams = frameLp
+        }
+        // The LyricsView fills the (now inset) frame; clear the margins
+        // older builds put on it so the inset is not applied twice.
+        val viewLp = lyricView.layoutParams as? FrameLayout.LayoutParams
+        if (viewLp != null && (viewLp.topMargin != 0 || viewLp.bottomMargin != 0 ||
+                viewLp.leftMargin != 0 || viewLp.rightMargin != 0)
+        ) {
+            viewLp.topMargin = 0
+            viewLp.bottomMargin = 0
+            viewLp.leftMargin = 0
+            viewLp.rightMargin = 0
+            lyricView.layoutParams = viewLp
         }
     }
 
+    /** Visual (on-screen) cover corner radius when lyrics are closed. */
+    private fun closedCoverVisualRadius(): Float =
+        prefs.getIntStrict(
+            "album_round_corner",
+            context.resources.getInteger(R.integer.round_corner_radius)
+        ).dpToPx(context).toFloat()
+
+    /** Visual (on-screen) cover corner radius for the header thumbnail. */
+    private fun openCoverVisualRadius(): Float = 8f.dpToPx(context)
+
     private fun applyLyricsFraction(
         starts: Map<View, FloatArray>, targets: Map<View, FloatArray>, fraction: Float,
-        radiusStart: Float, radiusEnd: Float, elevationStart: Float, elevationEnd: Float
+        visualRadiusStart: Float, visualRadiusEnd: Float,
+        elevationStart: Float, elevationEnd: Float
     ) {
         targets.forEach { (view, target) ->
             val start = starts[view] ?: target
@@ -768,8 +805,17 @@ class FullBottomSheet
             view.scaleY = start[3] + (target[3] - start[3]) * fraction
             view.alpha = start[4] + (target[4] - start[4]) * fraction
         }
+        // Mod (lyrics bugfix): radius is in the card's unscaled local
+        // coordinates, but the whole card is scaled down to the 44dp
+        // thumbnail (scale ~0.13), so a plain 8dp radius rendered as
+        // ~1dp and the thumbnail looked square. Interpolate the
+        // *visual* radius and divide by the current scale so it looks
+        // like 8dp when open and like the configured radius when closed,
+        // at every point of the animation in both directions.
+        val visualRadius =
+            visualRadiusStart + (visualRadiusEnd - visualRadiusStart) * fraction
         bottomSheetFullCoverFrame.radius =
-            radiusStart + (radiusEnd - radiusStart) * fraction
+            visualRadius / bottomSheetFullCoverFrame.scaleX.coerceAtLeast(0.01f)
         bottomSheetFullCoverFrame.cardElevation =
             elevationStart + (elevationEnd - elevationStart) * fraction
     }
@@ -779,6 +825,17 @@ class FullBottomSheet
         bottomSheetLoopButton.visibility = if (open) INVISIBLE else VISIBLE
         bottomSheetShuffleButton.isClickable = !open
         bottomSheetLoopButton.isClickable = !open
+        // Mod (lyrics bugfix): the controls that stay on the lyrics
+        // screen must remain tappable; make that explicit instead of
+        // relying on whatever state earlier transitions left behind.
+        bottomSheetFullPreviousButton.isClickable = true
+        bottomSheetFullControllerButton.isClickable = true
+        bottomSheetFullNextButton.isClickable = true
+        bottomSheetFavoriteButton.isClickable = true
+        bottomSheetLyricButton.isClickable = true
+        bottomSheetTimerButton.isClickable = true
+        bottomSheetPlaybackSpeedButton.isClickable = true
+        bottomSheetPlaylistButton.isClickable = true
         if (!open)
             bottomSheetFullLyricView.visibility = GONE
     }
@@ -791,10 +848,10 @@ class FullBottomSheet
             updateLyricsOverlayMargins()
         }
         val targets = lyricsTransformTargets(open)
+        val visualRadius = if (open) openCoverVisualRadius() else closedCoverVisualRadius()
         applyLyricsFraction(
             targets, targets, 1f,
-            if (open) 8f.dpToPx(context) else 22f.dpToPx(context),
-            if (open) 8f.dpToPx(context) else 22f.dpToPx(context),
+            visualRadius, visualRadius,
             if (open) 4f.dpToPx(context) else 18f.dpToPx(context),
             if (open) 4f.dpToPx(context) else 18f.dpToPx(context)
         )
@@ -825,8 +882,10 @@ class FullBottomSheet
         val starts = targets.keys.associateWith {
             floatArrayOf(it.translationX, it.translationY, it.scaleX, it.scaleY, it.alpha)
         }
-        val radiusStart = bottomSheetFullCoverFrame.radius
-        val radiusEnd = (if (open) 8f else 22f).dpToPx(context)
+        // Current visual radius (local radius x current scale), so
+        // reversing mid-animation does not jump.
+        val radiusStart = bottomSheetFullCoverFrame.radius * bottomSheetFullCoverFrame.scaleX
+        val radiusEnd = if (open) openCoverVisualRadius() else closedCoverVisualRadius()
         val elevationStart = bottomSheetFullCoverFrame.cardElevation
         val elevationEnd = (if (open) 4f else 18f).dpToPx(context)
         if (!animateEffective) {
@@ -858,10 +917,78 @@ class FullBottomSheet
             setLyricsOpen(false)
     }
 
+    // Mod (lyrics bugfix): title / artist / favourite are transformed
+    // into the header, far above their parent (controls). Drawing is
+    // fixed with clipChildren=false in full_player.xml, but touch
+    // dispatch still only enters controls when the point is inside
+    // controls' own bounds, so header taps never reached them. Forward
+    // touches that land on their transformed bounds directly.
+    private var headerTouchTarget: View? = null
+
+    private fun dispatchToHeaderView(view: View, event: MotionEvent): Boolean {
+        val scaleX = view.scaleX.coerceAtLeast(0.01f)
+        val scaleY = view.scaleY.coerceAtLeast(0.01f)
+        val boundsLeft = view.leftInSheet() + view.translationX + view.pivotX * (1f - scaleX)
+        val boundsTop = view.topInSheet() + view.translationY + view.pivotY * (1f - scaleY)
+        val copy = MotionEvent.obtain(event)
+        copy.setLocation((event.x - boundsLeft) / scaleX, (event.y - boundsTop) / scaleY)
+        val handled = view.dispatchTouchEvent(copy)
+        copy.recycle()
+        return handled
+    }
+
+    private fun isPointInHeaderView(view: View, x: Float, y: Float): Boolean {
+        if (view.visibility != VISIBLE || view.width == 0 || view.height == 0)
+            return false
+        val scaleX = view.scaleX.coerceAtLeast(0.01f)
+        val scaleY = view.scaleY.coerceAtLeast(0.01f)
+        val boundsLeft = view.leftInSheet() + view.translationX + view.pivotX * (1f - scaleX)
+        val boundsTop = view.topInSheet() + view.translationY + view.pivotY * (1f - scaleY)
+        return x >= boundsLeft && x < boundsLeft + view.width * scaleX &&
+            y >= boundsTop && y < boundsTop + view.height * scaleY
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (isLyricsOpen) {
+            val target = headerTouchTarget
+            if (target != null) {
+                val handled = dispatchToHeaderView(target, event)
+                if (event.actionMasked == MotionEvent.ACTION_UP ||
+                    event.actionMasked == MotionEvent.ACTION_CANCEL
+                )
+                    headerTouchTarget = null
+                if (handled)
+                    return true
+            } else if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                for (view in listOf(
+                    bottomSheetFavoriteButton, bottomSheetFullTitle, bottomSheetFullSubtitle
+                )) {
+                    if (isPointInHeaderView(view, event.x, event.y) &&
+                        dispatchToHeaderView(view, event)
+                    ) {
+                        headerTouchTarget = view
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                        return true
+                    }
+                }
+            }
+        } else if (headerTouchTarget != null) {
+            headerTouchTarget = null
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
         val w = right - left
         val h = bottom - top
+        // Mod (lyrics bugfix): keep the overlay inset in sync with the
+        // laid-out controls even when only insets/positions changed
+        // (not the sheet size), so it can never drift over the buttons.
+        // updateLyricsOverlayMargins() only touches layout params when
+        // they actually change, so this cannot loop.
+        if (isLyricsOpen && w > 0 && h > 0)
+            updateLyricsOverlayMargins()
         if (w != lastLyricsLayoutWidth || h != lastLyricsLayoutHeight) {
             lastLyricsLayoutWidth = w
             lastLyricsLayoutHeight = h
@@ -952,10 +1079,12 @@ class FullBottomSheet
             }
         }
         if (key == null || key == "album_round_corner") {
-            bottomSheetFullCoverFrame.radius = prefs.getIntStrict(
-                "album_round_corner",
-                context.resources.getInteger(R.integer.round_corner_radius)
-            ).dpToPx(context).toFloat()
+            // While lyrics are open the thumbnail keeps its 8dp visual
+            // radius; the configured radius applies again on close.
+            bottomSheetFullCoverFrame.radius = if (isLyricsOpen)
+                openCoverVisualRadius() /
+                    bottomSheetFullCoverFrame.scaleX.coerceAtLeast(0.01f)
+            else closedCoverVisualRadius()
         }
         if (key == null || key == "cookie_cover") {
             bottomSheetFullCover.setClip(prefs.getBooleanStrict("cookie_cover", false))
@@ -1537,8 +1666,15 @@ class FullBottomSheet
     private fun addPressScaleAnimation(view: View) {
         view.setOnTouchListener { v, event ->
             when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN ->
+                MotionEvent.ACTION_DOWN -> {
+                    // Mod (lyrics bugfix): do not let an ancestor (bottom
+                    // sheet drag / lyrics overlay) intercept the gesture
+                    // and steal the tap from the button. The slider
+                    // already does this internally, which is why it was
+                    // the only control that still worked with lyrics open.
+                    v.parent?.requestDisallowInterceptTouchEvent(true)
                     v.animate().scaleX(0.92f).scaleY(0.92f).setDuration(110).start()
+                }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
                     v.animate().scaleX(1f).scaleY(1f).setDuration(140).start()
             }

@@ -128,6 +128,7 @@ import org.akanework.gramophone.logic.utils.LrcUtils.LrcParserOptions
 import org.akanework.gramophone.logic.utils.LrcUtils.extractAndParseLyrics
 import org.akanework.gramophone.logic.utils.LrcUtils.loadAndParseLyricsFile
 import org.akanework.gramophone.logic.utils.MediaItemList
+import org.akanework.gramophone.logic.utils.PlayStats
 import org.akanework.gramophone.logic.utils.ReplayGainAudioProcessor
 import org.akanework.gramophone.logic.utils.ReplayGainUtil
 import org.akanework.gramophone.logic.utils.LrcUtils
@@ -1601,6 +1602,10 @@ class GramophonePlaybackService : MediaLibraryService(), MediaSessionService.Lis
     }
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+        // Mod: play history / counts for the home shelves. REPEAT counts as
+        // another play; null/blank mediaIds are ignored inside PlayStats.
+        // Only in-memory prefs + apply(), no heavy I/O on this thread.
+        PlayStats.recordPlay(this, mediaItem?.mediaId)
         if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
             bitrate = null
             bitrateFetcher.launch {
