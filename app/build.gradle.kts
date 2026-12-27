@@ -3,6 +3,7 @@
 import com.android.build.gradle.tasks.PackageAndroidArtifact
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.util.removeSuffixIfPresent
+import java.util.Base64
 import java.util.Properties
 
 val aboutLibsVersion = "13.1.0" // keep in sync with plugin version
@@ -61,7 +62,7 @@ android {
         // configuration cache rejects). This repository is private; do not
         // reuse this key for anything public.
         create("mod") {
-            storeFile = java.io.File(projectDir, "build/mod-signing.keystore")
+            storeFile = File(projectDir, "build/mod-signing.keystore")
             storeType = "PKCS12"
             storePassword = "gramophone-mod"
             keyAlias = "gramophone-mod"
@@ -409,7 +410,7 @@ val decodeModKeystore by tasks.registering {
         val out = output.get().asFile
         out.parentFile.mkdirs()
         out.writeBytes(
-            java.util.Base64.getMimeDecoder().decode(input.readText())
+            Base64.getMimeDecoder().decode(input.readText())
         )
     }
 }
