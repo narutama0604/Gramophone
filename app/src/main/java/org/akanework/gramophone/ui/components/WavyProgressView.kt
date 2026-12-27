@@ -38,7 +38,7 @@ class WavyProgressView @JvmOverloads constructor(
         setTint(
             MaterialColors.getColor(
                 this@WavyProgressView,
-                com.google.android.material.R.attr.colorPrimary,
+                R.attr.colorPrimary,
             )
         )
         callback = this@WavyProgressView

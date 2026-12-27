@@ -546,7 +546,7 @@ class AlbumMetadataBatchFragment : BaseFragment(false) {
             card.strokeColor =
                 com.google.android.material.color.MaterialColors.getColor(
                     card,
-                    com.google.android.material.R.attr.colorPrimary,
+                    R.attr.colorPrimary,
                 )
         }
     }
