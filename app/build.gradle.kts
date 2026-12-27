@@ -271,6 +271,18 @@ resourcePlaceholders {
     files.set(listOf("xml/shortcuts.xml"))
 }
 
+// Mod: resourcePlaceholdersForDebug started failing with
+// "Querying the mapped value ... before task
+// ':app:resourcePlaceholdersForDebug' has completed is not
+// supported" (the mapped res dirs include the aboutlibraries
+// generated res). Order it after prepareLibraryDefinitions so
+// that provider is resolved first.
+tasks.configureEach {
+    if (name.startsWith("resourcePlaceholders")) {
+        dependsOn(tasks.matching { it.name.startsWith("prepareLibraryDefinitions") })
+    }
+}
+
 kotlin {
     compilerOptions {
         jvmTarget = JvmTarget.JVM_21
