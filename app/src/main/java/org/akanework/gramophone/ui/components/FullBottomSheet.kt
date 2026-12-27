@@ -482,7 +482,7 @@ class FullBottomSheet
                                 )
                                 else -> context.resources.getString(R.string.other)
                             }
-                            layoutParams = MaterialButtonToggleGroup.LayoutParams(
+                            layoutParams = LinearLayout.LayoutParams(
                                 0, ViewGroup.LayoutParams.WRAP_CONTENT,
                                 // "End of this song" gets a wider segment
                                 if (minutes == 0) 1.8f else 1f

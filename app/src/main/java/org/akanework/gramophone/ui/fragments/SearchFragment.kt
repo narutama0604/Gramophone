@@ -21,6 +21,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.EditText
 import androidx.core.widget.addTextChangedListener
 import androidx.lifecycle.lifecycleScope
@@ -84,10 +85,10 @@ class SearchFragment : BaseFragment(true) {
                 isSubFragment = R.id.search, allowDiffUtils = true,
                 rawOrderExposed = Sorter.Type.ByTitleAscending
             )
-        // Mod (Expressive batch 2): SearchBar container; its
-        // navigation icon is the back button, tapping the bar
-        // focuses the embedded EditText.
+        // Mod (Expressive batch 2): SearchBar pill container with
+        // the input row overlaid (see fragment_search.xml).
         val searchBar = rootView.findViewById<SearchBar>(R.id.search_bar)
+        val returnButton = rootView.findViewById<Button>(R.id.return_button)
 
         recyclerView.enableEdgeToEdgePaddingListener(ime = true)
         recyclerView.setAppBar(appBarLayout)
@@ -102,7 +103,7 @@ class SearchFragment : BaseFragment(true) {
             searchTextFlow.value = rawText?.toString() ?: ""
         }
 
-        searchBar.setNavigationOnClickListener {
+        returnButton.setOnClickListener {
             requireActivity().supportFragmentManager.popBackStack()
         }
         searchBar.setOnClickListener {

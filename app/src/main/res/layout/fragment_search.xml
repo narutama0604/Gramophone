@@ -14,36 +14,64 @@
         app:liftOnScroll="false">
 
         <!-- Mod (Expressive batch 2): Material SearchBar (pill,
-             surfaceContainerHigh) as the container. SearchView is not
-             used: this screen always shows the result list below, and
-             SearchView is an overlay flow that would need the list
-             moved inside it. The EditText lives inside the SearchBar
-             so the existing input/keyboard handling is unchanged. -->
-        <com.google.android.material.search.SearchBar
-            android:id="@+id/search_bar"
+             surfaceContainerHigh) as the search container.
+             SearchView is not used: this screen always shows the
+             result list below and SearchView is an overlay flow
+             that would need the list moved inside it and its own
+             back handling. Putting the EditText inside SearchBar
+             does not work either: SearchBar treats a child view as
+             its centerView and sets its alpha to 0. So the input
+             row (back button + EditText, unchanged ids/behaviour)
+             is overlaid on the SearchBar pill. -->
+        <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginStart="16dp"
             android:layout_marginTop="8dp"
             android:layout_marginEnd="16dp"
-            android:layout_marginBottom="8dp"
-            app:navigationContentDescription="@string/back"
-            app:navigationIcon="@drawable/ic_arrow_back">
+            android:layout_marginBottom="8dp">
 
-            <EditText
-                android:id="@+id/edit_text"
+            <com.google.android.material.search.SearchBar
+                android:id="@+id/search_bar"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:autofillHints=""
-                android:background="@android:color/transparent"
-                android:hint="@string/search"
-                android:inputType="text"
-                android:singleLine="true"
-                android:textColor="?attr/colorOnSurface"
-                android:textColorHint="?attr/colorOnSurfaceVariant"
-                android:textSize="16sp" />
+                android:layout_height="56dp"
+                app:hideNavigationIcon="true" />
 
-        </com.google.android.material.search.SearchBar>
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingEnd="16dp">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/return_button"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:backgroundTint="@android:color/transparent"
+                    android:contentDescription="@string/back"
+                    app:icon="@drawable/ic_arrow_back"
+                    app:iconGravity="textStart"
+                    app:iconPadding="0dp"
+                    app:iconSize="24dp"
+                    app:iconTint="?attr/colorOnSurface" />
+
+                <EditText
+                    android:id="@+id/edit_text"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:autofillHints=""
+                    android:background="@android:color/transparent"
+                    android:hint="@string/search"
+                    android:inputType="text"
+                    android:singleLine="true"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textColorHint="?attr/colorOnSurfaceVariant"
+                    android:textSize="16sp" />
+
+            </LinearLayout>
+        </FrameLayout>
     </com.google.android.material.appbar.AppBarLayout>
 
     <include
