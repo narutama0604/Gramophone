@@ -13,33 +13,31 @@
         android:stateListAnimator="@null"
         app:liftOnScroll="false">
 
-        <!-- Mod (Expressive batch 2): Material SearchBar (pill,
-             surfaceContainerHigh) as the search container.
-             SearchView is not used: this screen always shows the
-             result list below and SearchView is an overlay flow
-             that would need the list moved inside it and its own
-             back handling. Putting the EditText inside SearchBar
-             does not work either: SearchBar treats a child view as
-             its centerView and sets its alpha to 0. So the input
-             row (back button + EditText, unchanged ids/behaviour)
-             is overlaid on the SearchBar pill. -->
-        <FrameLayout
+        <!-- Mod: self-drawn SearchBar-style pill. The Material
+             SearchBar component cannot host an EditText (it treats
+             a child as its centerView and sets alpha 0), and
+             overlaying the input row on top of it does not work
+             either: SearchBar's elevation makes its pill render
+             above the sibling overlay, hiding the typed text
+             (confirmed on device). So the pill look (full corner
+             radius, surfaceContainerHigh) is reproduced with a
+             MaterialCardView and the input row lives inside it. -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/search_bar"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="56dp"
             android:layout_marginStart="16dp"
             android:layout_marginTop="8dp"
             android:layout_marginEnd="16dp"
-            android:layout_marginBottom="8dp">
-
-            <com.google.android.material.search.SearchBar
-                android:id="@+id/search_bar"
-                android:layout_width="match_parent"
-                android:layout_height="56dp"
-                app:hideNavigationIcon="true" />
+            android:layout_marginBottom="8dp"
+            app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
+            app:cardCornerRadius="28dp"
+            app:cardElevation="0dp"
+            app:strokeWidth="0dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="56dp"
+                android:layout_height="match_parent"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:paddingEnd="16dp">
@@ -59,19 +57,21 @@
                 <EditText
                     android:id="@+id/edit_text"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
+                    android:layout_height="match_parent"
                     android:layout_weight="1"
                     android:autofillHints=""
                     android:background="@android:color/transparent"
+                    android:gravity="center_vertical"
                     android:hint="@string/search"
                     android:inputType="text"
                     android:singleLine="true"
                     android:textColor="?attr/colorOnSurface"
                     android:textColorHint="?attr/colorOnSurfaceVariant"
+                    android:textCursorDrawable="@null"
                     android:textSize="16sp" />
 
             </LinearLayout>
-        </FrameLayout>
+        </com.google.android.material.card.MaterialCardView>
     </com.google.android.material.appbar.AppBarLayout>
 
     <include

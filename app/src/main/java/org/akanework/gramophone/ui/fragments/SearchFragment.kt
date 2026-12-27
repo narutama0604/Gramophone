@@ -27,7 +27,6 @@ import androidx.core.widget.addTextChangedListener
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.appbar.AppBarLayout
-import com.google.android.material.search.SearchBar
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -85,9 +84,8 @@ class SearchFragment : BaseFragment(true) {
                 isSubFragment = R.id.search, allowDiffUtils = true,
                 rawOrderExposed = Sorter.Type.ByTitleAscending
             )
-        // Mod (Expressive batch 2): SearchBar pill container with
-        // the input row overlaid (see fragment_search.xml).
-        val searchBar = rootView.findViewById<SearchBar>(R.id.search_bar)
+        // Mod: self-drawn SearchBar-style pill (see fragment_search.xml).
+        val searchBar = rootView.findViewById<View>(R.id.search_bar)
         val returnButton = rootView.findViewById<Button>(R.id.return_button)
 
         recyclerView.enableEdgeToEdgePaddingListener(ime = true)
