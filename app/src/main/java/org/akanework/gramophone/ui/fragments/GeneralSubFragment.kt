@@ -17,26 +17,44 @@
 
 package org.akanework.gramophone.ui.fragments
 
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.ColorDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
+import androidx.preference.PreferenceManager
+import coil3.asDrawable
+import coil3.dispose
+import coil3.imageLoader
+import coil3.request.Disposable
+import coil3.request.ImageRequest
+import coil3.request.allowConversionToBitmap
+import coil3.request.allowHardware
+import coil3.size.Scale
 import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.appbar.CollapsingToolbarLayout
 import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.color.DynamicColors
+import com.google.android.material.color.DynamicColorsOptions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted.Companion.WhileSubscribed
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
 import org.akanework.gramophone.R
 import org.akanework.gramophone.logic.enableEdgeToEdgePaddingListener
+import org.akanework.gramophone.logic.getBooleanStrict
 import org.akanework.gramophone.logic.ui.MyRecyclerView
+import org.akanework.gramophone.logic.utils.TonalGradient
 import org.akanework.gramophone.logic.utils.flows.PauseManagingSharedFlow.Companion.sharePauseableIn
 import org.akanework.gramophone.logic.utils.flows.provideReplayCacheInvalidationManager
 import org.akanework.gramophone.ui.adapters.SongAdapter
@@ -87,6 +105,13 @@ class GeneralSubFragment : BaseFragment(true) {
                 title = item.map { it?.title ?: requireContext().getString(R.string.unknown_album) }
                 itemList = item.map { it?.songList }
                 rawOrderExposed = Sorter.Type.ByAlbumTitleAscending
+                // Mod (Expressive batch 3): tonal header background derived
+                // from the album cover, like the player background.
+                applyAlbumTonalBackground(
+                    appBarLayout,
+                    collapsingToolbarLayout,
+                    item.map { it?.cover }
+                )
             }
 
             /*R.id.artist -> {
@@ -192,5 +217,88 @@ class GeneralSubFragment : BaseFragment(true) {
         }
 
         return rootView
+    }
+
+    /**
+     * Mod (Expressive batch 3): paint the album detail header with the same
+     * tonal gradient as the player, derived from the album cover via
+     * content-based dynamic colours (mirrors FullBottomSheet.addColorScheme).
+     * No cover / load failure / content-based colour disabled keeps the
+     * current background. Image loading and colour extraction run off the
+     * main thread; only applying the drawable happens on it.
+     */
+    private fun applyAlbumTonalBackground(
+        appBarLayout: AppBarLayout,
+        collapsingToolbarLayout: CollapsingToolbarLayout,
+        coverFlow: Flow<Uri?>,
+    ) {
+        val context = requireContext()
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context.applicationContext)
+        if (!DynamicColors.isDynamicColorAvailable() ||
+            !prefs.getBooleanStrict("content_based_color", true)
+        ) {
+            return
+        }
+        var disposable: Disposable? = null
+        var job: Job? = null
+        var latestCover: Uri? = null
+        lifecycleScope.launch {
+            coverFlow.distinctUntilChanged().collect { cover ->
+                latestCover = cover
+                disposable?.dispose()
+                disposable = null
+                job?.cancel()
+                job = null
+                if (cover == null) return@collect
+                disposable = context.imageLoader.enqueue(
+                    ImageRequest.Builder(context).apply {
+                        data(cover)
+                        if (prefs.getBoolean("color_accuracy", false)) {
+                            size(256, 256)
+                        } else {
+                            size(16, 16)
+                        }
+                        allowConversionToBitmap(true)
+                        scale(Scale.FILL)
+                        allowHardware(false)
+                        target(onSuccess = { image ->
+                            job = lifecycleScope.launch(Dispatchers.Default) {
+                                val bitmap = (image.asDrawable(context.resources)
+                                        as? BitmapDrawable)?.bitmap ?: return@launch
+                                // <-- computationally expensive, keep off main
+                                val options = DynamicColorsOptions.Builder()
+                                    .setContentBasedSource(bitmap)
+                                    .build()
+                                val wrappedContext =
+                                    DynamicColors.wrapContextIfAvailable(context, options)
+                                        .apply {
+                                            resources.configuration.uiMode =
+                                                context.resources.configuration.uiMode
+                                        }
+                                val colors = TonalGradient.colors(
+                                    wrappedContext,
+                                    prefs.getBoolean("pureDark", false) &&
+                                            TonalGradient.isDark(context)
+                                )
+                                withContext(Dispatchers.Main) {
+                                    if (latestCover != cover) return@withContext
+                                    // Separate drawable instances per view:
+                                    // a drawable can only have one set of bounds.
+                                    appBarLayout.background = TonalGradient.drawable(colors)
+                                    collapsingToolbarLayout.background =
+                                        TonalGradient.drawable(colors)
+                                    // Collapsed bar fades to the gradient's
+                                    // bottom tone instead of the theme scrim.
+                                    collapsingToolbarLayout.contentScrim =
+                                        ColorDrawable(colors.last())
+                                }
+                            }
+                        }, onError = {
+                            // Keep the current background.
+                        })
+                    }.build()
+                )
+            }
+        }
     }
 }

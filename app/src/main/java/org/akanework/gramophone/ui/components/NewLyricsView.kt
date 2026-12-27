@@ -57,9 +57,13 @@ import org.akanework.gramophone.logic.utils.SemanticLyrics
 import org.akanework.gramophone.logic.utils.SpeakerEntity
 import org.akanework.gramophone.logic.utils.findBidirectionalBarriers
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.properties.Delegates
 
 private const val TAG = "NewLyricsView"
@@ -72,7 +76,9 @@ class NewLyricsView(context: Context, attrs: AttributeSet?) : ScrollingView2(con
     private val scaleInAnimTime
         get() = lyricAnimTime / 2f
     private val scaleColorInterpolator = PathInterpolator(0.4f, 0.2f, 0f, 1f)
-    private val scrollInterpolator = PathInterpolator(0.4f, 0.2f, 0f, 1f)
+    // Mod (Expressive batch 3): the scroll easing used to be a
+    // PathInterpolator(0.4f, 0.2f, 0f, 1f); it is now the damped-spring
+    // step response in springScrollEasing() below.
     private val delayedInInterpolator = PathInterpolator(0.96f, 0.43f, 0.72f, 1f)
     private val delayedOutInterpolator = PathInterpolator(0.17f, 0f, -0.15f, 1f)
     private val prefs = PreferenceManager.getDefaultSharedPreferences(context.applicationContext)
@@ -978,11 +984,43 @@ class NewLyricsView(context: Context, attrs: AttributeSet?) : ScrollingView2(con
         stateTime = to
     }
 
+    /**
+     * Mod (Expressive batch 3): underdamped spring step response used
+     * as the lyric scroll easing, replacing the old PathInterpolator.
+     *
+     *   x(p) = 1 - e^(-ζωp) · (cos(ωd·p) + ζ/√(1-ζ²) · sin(ωd·p))
+     *
+     * with ζ = 0.75 and ω = 7.0 (both normalized to the scroll
+     * duration, so this is independent of lyricAnimTime). That peaks
+     * at about 1.028 around p = 0.68 — a ~2.8% overshoot of one line
+     * distance, a few px, so the lyrics settle with a hint of spring
+     * instead of bouncing — and is back to ~1.006 at p = 1.
+     *
+     * The endpoints are clamped exactly: p <= 0 returns 0 and p >= 1
+     * returns 1. computeScrollInner() relies on both: it samples
+     * getScrollProgressAt(cat - 1000) for its velocity estimate, which
+     * must be the scroll start, and it ends the scroll once
+     * cat >= start + duration, at which point the position must be
+     * exactly the target (the remaining ~0.6% is absorbed by the
+     * clamp, about a pixel).
+     */
+    private fun springScrollEasing(progress: Float): Float {
+        if (progress <= 0f) return 0f
+        if (progress >= 1f) return 1f
+        val zeta = 0.75
+        val omega = 7.0
+        val omegaD = omega * sqrt(1.0 - zeta * zeta)
+        val p = progress.toDouble()
+        val decay = exp(-zeta * omega * p)
+        val oscillation = cos(omegaD * p) +
+            zeta / sqrt(1.0 - zeta * zeta) * sin(omegaD * p)
+        return (1.0 - decay * oscillation).toFloat()
+    }
+
     private fun getScrollProgressAt(time: Double): Int {
         val progress = lerpInv(currentSmoothScroll!!.first.first, currentSmoothScroll!!
             .first.first + currentSmoothScroll!!.first.second, time).toFloat()
-        val interpolatedProgress = scrollInterpolator.getInterpolation(min(1f,
-            progress))
+        val interpolatedProgress = springScrollEasing(progress)
         return lerp(currentSmoothScroll!!.second.first, currentSmoothScroll!!
             .second.second, interpolatedProgress).toInt()
     }

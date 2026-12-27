@@ -14,7 +14,6 @@ plugins {
     id("com.mikepenz.aboutlibraries.plugin") version aboutLibsVersion apply false
     id("com.mikepenz.aboutlibraries.plugin.android") version aboutLibsVersion apply false
     id("com.osacky.doctor") version "0.12.1"
-    id("pt.jcosta.resourceplaceholders") version "0.11.2" apply false
 }
 
 doctor {

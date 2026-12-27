@@ -62,12 +62,15 @@ open class BaseDecorAdapter<T : AdapterFragment.BaseInterface<*>>(
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         val count = adapter.itemCountForDecor
-        holder.playAll.visibility =
+        // Mod (Expressive batch 3): play-all + shuffle-all live in a pill
+        // container; toggle the container together with the buttons so no
+        // empty pill is left behind.
+        val playShuffleVisibility =
             if (adapter is SongAdapter && adapter.isSubFragment != R.id.songs ||
                 adapter is AlbumAdapter) View.VISIBLE else View.GONE
-        holder.shuffleAll.visibility =
-            if (adapter is SongAdapter && adapter.isSubFragment != R.id.songs ||
-                adapter is AlbumAdapter) View.VISIBLE else View.GONE
+        holder.playShuffleGroup.visibility = playShuffleVisibility
+        holder.playAll.visibility = playShuffleVisibility
+        holder.shuffleAll.visibility = playShuffleVisibility
         holder.counter.text = context.resources.getQuantityString(pluralStr, count, count)
         if (adapter is SongAdapter) {
             holder.counter.setOnClickListener {
@@ -339,6 +342,7 @@ open class BaseDecorAdapter<T : AdapterFragment.BaseInterface<*>>(
     ) : RecyclerView.ViewHolder(view) {
         val sortButton: MaterialButton = view.findViewById(R.id.sort)
         val createPlaylist: MaterialButton = view.findViewById(R.id.create_playlist)
+        val playShuffleGroup: View = view.findViewById(R.id.play_shuffle_group)
         val playAll: MaterialButton = view.findViewById(R.id.play_all)
         val shuffleAll: MaterialButton = view.findViewById(R.id.shuffle_all)
         val jumpUp: MaterialButton = view.findViewById(R.id.jumpUp)

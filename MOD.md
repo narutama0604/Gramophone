@@ -18,3 +18,4 @@ FoedusProgramme/Gramophone (beta) の fork。完全オフライン・Android標�
 - 2026-12-26: Expressive対応バッチ2 (独立改善)。検索画面をMaterial SearchBar (ピル型容器に入力行を重ねる方式。EditText内包はSearchBarが子ViewをcenterViewとしてalpha=0にするため不可、SearchViewは結果リスト常時表示と競合するため不使用) に置換、スリープタイマーはMaterialButtonToggleGroupチップ3行+曲終わり待機チップで選択→OK確定に変更 (分数/この曲の終わり/その他カスタム/EOSは全て維持)、カード角丸をリスト6→12dp・グリッド10→16dpに拡張しミニプレーヤーは20dp角丸カードで左右12dp・下8dp浮かせる浮遊化 (シート自体は透明化、フルプレーヤーは自前背景のため影響なし)、一括整備3画面の進捗をSquigglyProgress流用の波打ちバー化 (検索中は不定形) しメタデータ候補カードは選択時に角丸16→28dp+secondaryContainer+枠線に変化
 - 2026-12-27: Actions再有効化に伴いビルド再トリガー (バッチ2修正の確認)
 - 2026-12-27: resourcePlaceholders失敗の再現確認のため再トリガー
+- 2026-12-27: Expressive対応バッチ3 (アルバム詳細ヘッダーの再生+シャッフル接続ピル+ジャケット色トーン背景、タブ選択と歌詞スクロールのバネモーション、設定カテゴリのグループ化、キュー操作列のピル容器化)。あわせて resourcePlaceholders プラグインを除去 (resourcePlaceholdersForDebug がAGP9.2.1+aboutlibraries生成resで失敗するため。shortcuts.xml は main/debug ソースセットに applicationId を直接記載)

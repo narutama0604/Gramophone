@@ -15,21 +15,31 @@
   ~     along with this program.  If not, see <https://www.gnu.org/licenses/>.
   -->
 
+<!-- Mod (Expressive batch 3): preference items are grouped cards
+     (surfaceContainerLow, 16dp corners, 16dp side margins, 4dp gap
+     between items). Same treatment in preference_switch,
+     preference_dropdown_md and preference_seekbar; headings are in
+     preference_category_md. -->
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     style="?materialCardViewFilledStyle"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    app:cardBackgroundColor="@android:color/transparent">
+    android:layout_marginHorizontal="16dp"
+    android:layout_marginVertical="2dp"
+    app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
+    app:cardCornerRadius="16dp"
+    app:cardElevation="0dp"
+    app:strokeWidth="0dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:baselineAligned="false"
         android:orientation="horizontal"
-        android:paddingHorizontal="24dp"
-        android:paddingVertical="20dp">
+        android:paddingHorizontal="20dp"
+        android:paddingVertical="16dp">
 
         <include layout="@layout/preference_icon" />
 

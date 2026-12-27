@@ -16,7 +16,6 @@ plugins {
     kotlin("plugin.compose")
     id("com.mikepenz.aboutlibraries.plugin")
     id("com.mikepenz.aboutlibraries.plugin.android")
-    id("pt.jcosta.resourceplaceholders")
 }
 
 android {
@@ -267,21 +266,7 @@ android {
     testOptions.unitTests.isIncludeAndroidResources = true
 }
 
-resourcePlaceholders {
-    files.set(listOf("xml/shortcuts.xml"))
-}
 
-// Mod: resourcePlaceholdersForDebug started failing with
-// "Querying the mapped value ... before task
-// ':app:resourcePlaceholdersForDebug' has completed is not
-// supported" (the mapped res dirs include the aboutlibraries
-// generated res). Order it after prepareLibraryDefinitions so
-// that provider is resolved first.
-tasks.configureEach {
-    if (name.startsWith("resourcePlaceholders")) {
-        dependsOn(tasks.matching { it.name.startsWith("prepareLibraryDefinitions") })
-    }
-}
 
 kotlin {
     compilerOptions {
@@ -345,6 +330,11 @@ dependencies {
     implementation("androidx.constraintlayout:constraintlayout:2.2.1")
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("androidx.core:core-splashscreen:1.2.0")
+    // Mod (Expressive batch 3): spring physics for tab selection.
+    // AndroidX artifact, Apache-2.0 like the other AndroidX deps, so
+    // AboutLibraries strict mode is satisfied from its POM and no
+    // app/config/libraries entry is needed (same as taglib above).
+    implementation("androidx.dynamicanimation:dynamicanimation:1.0.0")
     implementation("androidx.fragment:fragment-ktx:1.8.9")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
     implementation("androidx.mediarouter:mediarouter:1.8.1")

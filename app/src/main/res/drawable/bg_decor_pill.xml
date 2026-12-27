@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mod (Expressive batch 3): pill container behind the connected
+     play-all / shuffle-all buttons in the decor row. Radius is half of
+     the 40dp button height so the ends are fully round. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="20dp" />
+    <solid android:color="?attr/colorSurfaceContainerHigh" />
+</shape>

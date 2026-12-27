@@ -31,6 +31,9 @@ import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.dynamicanimation.animation.DynamicAnimation
+import androidx.dynamicanimation.animation.SpringAnimation
+import androidx.dynamicanimation.animation.SpringForce
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import coil3.SingletonImageLoader
@@ -73,6 +76,11 @@ class ViewPagerFragment : BaseFragment(true) {
     val recycledViewPool = RecyclerView.RecycledViewPool()
     private lateinit var viewPager2: ViewPager2
     private lateinit var adapter: ViewPager2Adapter
+
+    // Mod (Expressive batch 3): running tab scale springs, kept so a
+    // re-selection can cancel the previous spring on the same tab view
+    // instead of two springs fighting over scaleX/scaleY.
+    private val tabSprings = mutableMapOf<View, List<SpringAnimation>>()
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -248,17 +256,21 @@ class ViewPagerFragment : BaseFragment(true) {
         }.attach()
         tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(p0: TabLayout.Tab?) {
-                // do nothing
+                // Mod (Expressive batch 3): spring pop on selection.
+                p0?.view?.let { springTabScale(it, selected = true) }
             }
 
             override fun onTabUnselected(p0: TabLayout.Tab?) {
-                // do nothing
+                // Mod (Expressive batch 3): settle back to exactly 1.0.
+                p0?.view?.let { springTabScale(it, selected = false) }
             }
 
             override fun onTabReselected(p0: TabLayout.Tab?) {
-                if (p0 != null)
+                if (p0 != null) {
+                    springTabScale(p0.view, selected = true)
                     (childFragmentManager.findFragmentByTag("f${adapter.getItemId(p0.position)}")
                             as AdapterFragment?)?.onTabReselected()
+                }
             }
         })
 
@@ -271,6 +283,46 @@ class ViewPagerFragment : BaseFragment(true) {
         }
 
         return rootView
+    }
+
+    /**
+     * Mod (Expressive batch 3): scale spring for a tab view.
+     *
+     * Selected tabs restart slightly shrunk (0.85) and spring to 1.0
+     * with a damping ratio of 0.5, which overshoots by roughly 2.4%
+     * (peak ~1.024) before settling. Unselected tabs spring from
+     * wherever they currently are back to exactly 1.0 with heavier
+     * damping, so deselecting mid-pop does not snap or bounce.
+     */
+    private fun springTabScale(tabView: View, selected: Boolean) {
+        tabSprings.remove(tabView)?.forEach { it.cancel() }
+        if (selected) {
+            tabView.scaleX = 0.85f
+            tabView.scaleY = 0.85f
+        }
+        val stiffness = if (selected) 800f else 600f
+        val dampingRatio = if (selected) 0.5f else 0.8f
+        tabSprings[tabView] = listOf(
+            DynamicAnimation.SCALE_X,
+            DynamicAnimation.SCALE_Y,
+        ).map { property ->
+            SpringAnimation(tabView, property, 1f).apply {
+                spring = SpringForce(1f).apply {
+                    this.stiffness = stiffness
+                    this.dampingRatio = dampingRatio
+                }
+                setMinimumVisibleChange(0.001f)
+                start()
+            }
+        }
+    }
+
+    override fun onDestroyView() {
+        // Mod (Expressive batch 3): do not leave springs running on
+        // tab views that are about to be detached.
+        tabSprings.values.forEach { springs -> springs.forEach { it.cancel() } }
+        tabSprings.clear()
+        super.onDestroyView()
     }
 
     fun maybeReportFullyDrawn(itemId: Int) {

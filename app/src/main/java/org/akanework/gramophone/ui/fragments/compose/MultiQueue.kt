@@ -45,6 +45,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -498,82 +499,96 @@ fun ActionBar(
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
     ) {
+        // Mod (Expressive batch 3): left and center groups sit in pill
+        // containers to approximate connected button groups (material3 1.3
+        // has no ButtonGroup yet). surfaceContainerHigh matches the player
+        // pill from batch 1 and stays visible on the sheet background.
         // left options
-        Row(
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
-            IconButton(
-                onClick = {
-                    mqState.toggleRepeatMode()
-                },
-                enabled = !mqState.isDetached(),
+            Row(
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 2.dp)
             ) {
-                Icon(
-                    painter = painterResource(
-                        when (repeatMode) {
-                            REPEAT_MODE_OFF, REPEAT_MODE_ALL -> R.drawable.ic_repeat
-                            else -> R.drawable.ic_repeat_one
-                        }
-                    ),
-                    contentDescription = null,
-                    tint = LocalContentColor.current.copy(if (repeatMode == REPEAT_MODE_OFF) 0.5f else 1f)
-                )
-            }
-            IconButton(
-                onClick = {
-                    mqState.toggleShuffleMode()
-                },
-                enabled = !mqState.isDetached(),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_shuffle),
-                    contentDescription = null,
-                    tint = LocalContentColor.current.copy(if (shuffleModeEnabled) 1f else 0.5f)
-                )
+                IconButton(
+                    onClick = {
+                        mqState.toggleRepeatMode()
+                    },
+                    enabled = !mqState.isDetached(),
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            when (repeatMode) {
+                                REPEAT_MODE_OFF, REPEAT_MODE_ALL -> R.drawable.ic_repeat
+                                else -> R.drawable.ic_repeat_one
+                            }
+                        ),
+                        contentDescription = null,
+                        tint = LocalContentColor.current.copy(if (repeatMode == REPEAT_MODE_OFF) 0.5f else 1f)
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        mqState.toggleShuffleMode()
+                    },
+                    enabled = !mqState.isDetached(),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_shuffle),
+                        contentDescription = null,
+                        tint = LocalContentColor.current.copy(if (shuffleModeEnabled) 1f else 0.5f)
+                    )
+                }
             }
         }
 
         // center options
-        Row(
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .padding(horizontal = 8.dp)
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.padding(horizontal = 8.dp)
         ) {
-            IconButton(
-                onClick = {
-                    mqState.seekPrev()
-                },
-                enabled = !mqState.isDetached(),
+            Row(
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 2.dp)
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_skip_previous),
-                    contentDescription = null,
-                )
-            }
-            IconButton(
-                onClick = {
-                    mqState.togglePlayPause()
-                },
-                enabled = !mqState.isDetached(),
-            ) {
-                Icon(
-                    painter = painterResource(if (isPlaying) R.drawable.ic_pause_filled else R.drawable.ic_play_arrow),
-                    contentDescription = null,
-                )
-            }
-            IconButton(
-                onClick = {
-                    mqState.seekNext()
-                },
-                enabled = !mqState.isDetached(),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_skip_next),
-                    contentDescription = null,
-                )
+                IconButton(
+                    onClick = {
+                        mqState.seekPrev()
+                    },
+                    enabled = !mqState.isDetached(),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_skip_previous),
+                        contentDescription = null,
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        mqState.togglePlayPause()
+                    },
+                    enabled = !mqState.isDetached(),
+                ) {
+                    Icon(
+                        painter = painterResource(if (isPlaying) R.drawable.ic_pause_filled else R.drawable.ic_play_arrow),
+                        contentDescription = null,
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        mqState.seekNext()
+                    },
+                    enabled = !mqState.isDetached(),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_skip_next),
+                        contentDescription = null,
+                    )
+                }
             }
         }
 
