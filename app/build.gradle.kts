@@ -383,12 +383,3 @@ fun readProperties(propertiesFile: File) = Properties().apply {
         load(fis)
     }
 }
-
-// Mod diagnostic (temporary): surface task stderr as annotations.
-tasks.configureEach {
-    logging.addStandardErrorListener { msg ->
-        msg.lineSequence().filter { it.isNotBlank() }.forEach {
-            println("::error::DIAG $name: $it")
-        }
-    }
-}
