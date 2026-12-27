@@ -383,15 +383,3 @@ fun readProperties(propertiesFile: File) = Properties().apply {
         load(fis)
     }
 }
-
-// TEMP DIAGNOSTIC (remove after use)
-gradle.buildFinished {
-    val f = failure
-    if (f != null) {
-        var e: Throwable? = f
-        while (e != null) {
-            println("::error::DIAG " + (e.message ?: e.javaClass.name).replace("\n", " | ").take(900))
-            e = e.cause
-        }
-    }
-}

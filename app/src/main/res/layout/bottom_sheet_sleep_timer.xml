@@ -66,7 +66,7 @@
         android:valueFrom="1"
         android:valueTo="120"
         android:value="30"
-        app:stepSize="1" />
+        android:stepSize="1" />
 
     <com.google.android.material.button.MaterialButtonToggleGroup
         android:id="@+id/timer_chip_group"
