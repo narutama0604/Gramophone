@@ -405,3 +405,17 @@ fun readProperties(propertiesFile: File) = Properties().apply {
         load(fis)
     }
 }
+
+// Mod diagnostic (temporary): surface build failure as GitHub annotation.
+gradle.buildFinished {
+    val failure = this.failure
+    if (failure != null) {
+        var cause: Throwable? = failure
+        val messages = mutableListOf<String>()
+        while (cause != null && messages.size < 8) {
+            messages += "${cause.javaClass.simpleName}: ${cause.message}"
+            cause = cause.cause
+        }
+        println("::error::" + messages.joinToString(" | ").replace("\n", " ").take(1500))
+    }
+}
