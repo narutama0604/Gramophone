@@ -439,7 +439,7 @@ class NewLyricsView(context: Context, attrs: AttributeSet?) : ScrollingView2(con
         if (lyrics is SemanticLyrics.SyncedLyrics) {
             items.forEachIndexed { index, item ->
                 val start = item.line?.start
-                if (start != null && item.line.isTranslated != true &&
+                if (start != null && item.line?.isTranslated != true &&
                     item.speaker?.isBackground != true && start <= posForRender
                 )
                     currentOrdinal = ordinalCache[index]
