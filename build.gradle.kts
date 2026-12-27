@@ -43,3 +43,19 @@ gradle.buildFinished {
         println("::error::BUILD FAILURE: $text")
     }
 }
+
+// Mod diagnostic: capture compiler error lines for the annotation above.
+val capturedErrors = mutableListOf<String>()
+logging.addStandardErrorListener { text ->
+    text.toString().lineSequence()
+        .filter { it.startsWith("e: ") || it.contains("error:") }
+        .forEach { if (capturedErrors.size < 40) capturedErrors.add(it) }
+}
+gradle.buildFinished {
+    if (failure != null && capturedErrors.isNotEmpty()) {
+        val text = capturedErrors.joinToString("\n")
+            .replace("%", "%25").replace("\n", "%0A").replace("\r", "%0D")
+            .take(4000)
+        println("::error::COMPILER ERRORS: $text")
+    }
+}
