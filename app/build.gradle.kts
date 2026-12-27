@@ -383,3 +383,18 @@ fun readProperties(propertiesFile: File) = Properties().apply {
         load(fis)
     }
 }
+
+// TEMP DIAGNOSTIC (remove after use): surface compiler/AAPT errors as
+// GitHub Actions annotations, since job logs need sign-in.
+tasks.configureEach {
+    logging.addStandardErrorListener { msg ->
+        msg.lineSequence()
+            .filter { it.contains("error", ignoreCase = true) || it.startsWith("e: ") }
+            .forEach { println("::error::" + it.replace("%", "%25").replace("\n", " ")) }
+    }
+    logging.addStandardOutputListener { msg ->
+        msg.lineSequence()
+            .filter { it.startsWith("e: ") || it.contains("FAILED") }
+            .forEach { println("::error::" + it.replace("%", "%25").replace("\n", " ")) }
+    }
+}
