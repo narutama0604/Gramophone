@@ -88,3 +88,17 @@ gradle.addListener(object : org.gradle.api.execution.TaskExecutionListener {
         }
     }
 })
+
+// Mod diagnostic: always report executed task tail + failure presence.
+val executedTasks = mutableListOf<String>()
+gradle.addListener(object : org.gradle.api.execution.TaskExecutionListener {
+    override fun beforeExecute(task: org.gradle.api.Task) {
+        executedTasks.add(task.path)
+    }
+    override fun afterExecute(task: org.gradle.api.Task, state: org.gradle.api.tasks.TaskState) {}
+})
+gradle.buildFinished {
+    val tail = executedTasks.takeLast(15).joinToString(",")
+    println("::error::DIAG failure=${failure?.message} tasks=$tail")
+    System.out.flush()
+}
