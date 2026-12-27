@@ -69,6 +69,7 @@ android {
                         .decode(encoded.readText())
                 )
                 storeFile = decoded
+                storeType = "PKCS12"
                 storePassword = "gramophone-mod"
                 keyAlias = "gramophone-mod"
                 keyPassword = "gramophone-mod"
