@@ -205,9 +205,14 @@ class PlayerBottomSheet private constructor(
                 lyricsFrame.alpha = 0f
                 return
             }
-            previewPlayer.alpha = 1 - (slideOffset)
-            fullPlayer.alpha = slideOffset
-            lyricsFrame.alpha = slideOffset
+            // Mod: reach full opacity early in the slide. A plain
+            // crossfade (alpha = slideOffset) left the full player's
+            // tonal background semi-transparent mid-expansion, so the
+            // song list showed through and the cover looked shadowed.
+            val fullAlpha = ((slideOffset - 0.05f) / 0.35f).coerceIn(0f, 1f)
+            previewPlayer.alpha = (1f - slideOffset * 1.6f).coerceIn(0f, 1f)
+            fullPlayer.alpha = fullAlpha
+            lyricsFrame.alpha = fullAlpha
         }
     }
 

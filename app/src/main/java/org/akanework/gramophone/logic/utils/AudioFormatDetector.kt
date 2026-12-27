@@ -908,6 +908,46 @@ object AudioFormatDetector {
             }.toString()
         }
 
+        /**
+         * Mod: structured view of [prettyToString] for the signal-chain
+         * dialog: (section title, label/value rows). Values are unchanged;
+         * only the raw "== ... ==" headers become localized titles.
+         */
+        fun prettySections(context: Context): List<Pair<String, List<Pair<String, String>>>>? {
+            val raw = prettyToString(context) ?: return null
+            val sections = mutableListOf<Pair<String, MutableList<Pair<String, String>>>>()
+            var downstreamIndex = 0
+            for (line in raw.lines()) {
+                val trimmed = line.trim()
+                if (trimmed.isEmpty()) continue
+                if (trimmed.startsWith("==") && trimmed.endsWith("==")) {
+                    val title = when {
+                        trimmed.contains("Downstream") -> context.getString(
+                            R.string.signal_section_downstream, ++downstreamIndex
+                        )
+                        trimmed.contains("sink") -> context.getString(R.string.signal_section_sink)
+                        trimmed.contains("track") -> context.getString(R.string.signal_section_track)
+                        trimmed.contains("HAL") -> context.getString(R.string.signal_section_hal)
+                        trimmed.contains("device") ->
+                            context.getString(R.string.signal_section_device)
+                        else -> trimmed.trim('=', ' ')
+                    }
+                    sections += title to mutableListOf()
+                    continue
+                }
+                if (sections.isEmpty()) sections += "" to mutableListOf()
+                val rows = sections.last().second
+                val sep = trimmed.indexOf(": ")
+                when {
+                    trimmed.startsWith("(no data") || trimmed.startsWith("(some data") ->
+                        rows += "" to context.getString(R.string.signal_no_data)
+                    sep > 0 -> rows += trimmed.substring(0, sep) to trimmed.substring(sep + 2)
+                    else -> rows += "" to trimmed
+                }
+            }
+            return sections.map { it.first to it.second.toList() }
+        }
+
         private fun StringBuilder.prettyPrintFormat(context: Context, format: Format) {
             append("Sample rate: ")
             if (format.sampleRate != Format.NO_VALUE) {

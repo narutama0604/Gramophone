@@ -18,6 +18,7 @@
 package org.akanework.gramophone.ui.fragments
 
 import android.graphics.drawable.BitmapDrawable
+import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Bundle
@@ -108,6 +109,7 @@ class GeneralSubFragment : BaseFragment(true) {
                 // Mod (Expressive batch 3): tonal header background derived
                 // from the album cover, like the player background.
                 applyAlbumTonalBackground(
+                    rootView,
                     appBarLayout,
                     collapsingToolbarLayout,
                     item.map { it?.cover }
@@ -228,6 +230,7 @@ class GeneralSubFragment : BaseFragment(true) {
      * main thread; only applying the drawable happens on it.
      */
     private fun applyAlbumTonalBackground(
+        rootView: View,
         appBarLayout: AppBarLayout,
         collapsingToolbarLayout: CollapsingToolbarLayout,
         coverFlow: Flow<Uri?>,
@@ -282,11 +285,18 @@ class GeneralSubFragment : BaseFragment(true) {
                                 )
                                 withContext(Dispatchers.Main) {
                                     if (latestCover != cover) return@withContext
-                                    // Separate drawable instances per view:
-                                    // a drawable can only have one set of bounds.
-                                    appBarLayout.background = TonalGradient.drawable(colors)
-                                    collapsingToolbarLayout.background =
-                                        TonalGradient.drawable(colors)
+                                    // Mod: gradient covers the whole screen
+                                    // (header through the song list) so the
+                                    // screen is not split into a tinted header
+                                    // over a black list. The app bar itself is
+                                    // transparent and lets the root gradient
+                                    // show through; the bottom stop is dark
+                                    // enough to keep list text readable.
+                                    rootView.background = TonalGradient.drawable(colors)
+                                    appBarLayout.setBackgroundColor(Color.TRANSPARENT)
+                                    collapsingToolbarLayout.setBackgroundColor(
+                                        Color.TRANSPARENT
+                                    )
                                     // Collapsed bar fades to the gradient's
                                     // bottom tone instead of the theme scrim.
                                     collapsingToolbarLayout.contentScrim =

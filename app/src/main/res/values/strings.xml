@@ -324,6 +324,19 @@
     <string name="settings_trim_lyrics">Remove spaces around lyrics</string>
     <!-- Tooltip and dialog title for sleep timer in full player -->
     <string name="timer">Sleep timer</string>
+    <string name="timer_minutes_suffix">min</string>
+    <string name="timer_chip_15">15 min</string>
+    <string name="timer_chip_30">30 min</string>
+    <string name="timer_chip_60">60 min</string>
+    <string name="timer_chip_end">Song end</string>
+    <string name="timer_start_minutes">Start in %1$d min</string>
+    <string name="timer_start_end_of_song">Start at song end</string>
+    <string name="signal_section_downstream">Input format %1$d</string>
+    <string name="signal_section_sink">Audio sink input</string>
+    <string name="signal_section_track">Audio track output</string>
+    <string name="signal_section_hal">Audio HAL</string>
+    <string name="signal_section_device">Playback device</string>
+    <string name="signal_no_data">No data available</string>
     <!-- Tooltip and dialog title for playback speed in full player -->
     <string name="playback_speed">Playback speed</string>
     <!-- Used in playback speed dialog to control speed / tempo, next to slider -->

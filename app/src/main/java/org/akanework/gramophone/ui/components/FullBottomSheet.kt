@@ -37,13 +37,16 @@ import android.util.AttributeSet
 import android.view.AbsSavedState
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
 import android.view.ViewPropertyAnimator
 import android.view.WindowInsets
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.activity.viewModels
@@ -90,6 +93,8 @@ import coil3.request.error
 import coil3.size.Scale
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.color.DynamicColors
@@ -387,14 +392,7 @@ class FullBottomSheet
 
         if (Flags.FORMAT_INFO_DIALOG) {
             bottomSheetFullQualityDetails.setOnClickListener {
-                MaterialAlertDialogBuilder(wrappedContext ?: context)
-                    .setTitle(R.string.audio_signal_chain)
-                    .setMessage(
-                        currentFormat?.prettyToString(context)
-                            ?: context.getString(R.string.audio_not_initialized)
-                    )
-                    .setPositiveButton(android.R.string.ok) { _, _ -> }
-                    .show()
+                showSignalChainDialog()
             }
         }
 
@@ -435,110 +433,7 @@ class FullBottomSheet
                     }
                 }
             } else {
-                // Mod (Expressive batch 2): chip rows
-                // (MaterialButtonToggleGroup, single selection synced
-                // across rows) + OK to apply, instead of a ListView
-                // that applied on tap. -1 = custom minutes ("Other").
-                val dialog = MaterialAlertDialogBuilder(wrappedContext ?: context)
-                    .setTitle(R.string.timer)
-                    .setView(R.layout.dialog_sleep_timer)
-                    .setNegativeButton(android.R.string.cancel) { _, _ -> }
-                    .setPositiveButton(android.R.string.ok) { _, _ -> }
-                    .show()
-                val eosChip = dialog.findViewById<MaterialButton>(R.id.checkBox)!!
-                eosChip.isChecked = prefs.getBooleanStrict("lastTimerEos", false)
-                val okButton = dialog.getButton(DialogInterface.BUTTON_POSITIVE)
-                okButton.isEnabled = false
-                var selected: Int? = null
-                val rows: List<List<Int>> = listOf(
-                    listOf(0, 1, 3, 5),
-                    listOf(10, 15, 20, 30),
-                    listOf(45, 60, 90, -1),
-                )
-                val groups = listOf(
-                    dialog.findViewById<MaterialButtonToggleGroup>(R.id.timer_group_1)!!,
-                    dialog.findViewById<MaterialButtonToggleGroup>(R.id.timer_group_2)!!,
-                    dialog.findViewById<MaterialButtonToggleGroup>(R.id.timer_group_3)!!,
-                )
-                val chipContext = wrappedContext ?: context
-                for ((rowIndex, row) in rows.withIndex()) {
-                    val group = groups[rowIndex]
-                    for (minutes in row) {
-                        val chip = MaterialButton(
-                            chipContext, null,
-                            com.google.android.material.R.attr.materialButtonOutlinedStyle
-                        ).apply {
-                            id = View.generateViewId()
-                            isCheckable = true
-                            maxLines = 1
-                            ellipsize = TextUtils.TruncateAt.END
-                            tag = minutes
-                            text = when {
-                                minutes > 0 -> context.resources.getQuantityString(
-                                    R.plurals.minutes, minutes, minutes
-                                )
-                                minutes == 0 -> context.resources.getString(
-                                    R.string.timer_end_of_this_song
-                                )
-                                else -> context.resources.getString(R.string.other)
-                            }
-                            layoutParams = LinearLayout.LayoutParams(
-                                0, ViewGroup.LayoutParams.WRAP_CONTENT,
-                                // "End of this song" gets a wider segment
-                                if (minutes == 0) 1.8f else 1f
-                            )
-                        }
-                        group.addView(chip)
-                    }
-                    group.addOnButtonCheckedListener { g, checkedId, isChecked ->
-                        if (isChecked) {
-                            groups.filter { it !== g }.forEach { it.clearChecked() }
-                            selected =
-                                g.findViewById<MaterialButton>(checkedId)?.tag as? Int
-                            okButton.isEnabled = selected != null
-                        }
-                    }
-                }
-                okButton.setOnClickListener {
-                    val sel = selected ?: return@setOnClickListener
-                    dialog.dismiss()
-                    if (sel == -1) {
-                        lateinit var et: EditText
-                        lateinit var cb: MaterialButton
-                        // TODO find out why wrapped context does not work
-                        val dialog2 = MaterialAlertDialogBuilder(context)
-                            .setTitle(R.string.timer)
-                            .setView(R.layout.dialog_sleep_timer_custom)
-                            .setPositiveButton(android.R.string.ok) { _, _ ->
-                                try {
-                                    instance?.setTimer((NumberFormat.getInstance().parse(
-                                        et.editableText.toString())!!.toFloat() * 60f *
-                                            1000f).toInt(), cb.isChecked)
-                                } catch (_: ParseException) {
-                                    // race condition with button enable
-                                }
-                            }
-                            .setNegativeButton(android.R.string.cancel) { _, _ -> }
-                            .show()
-                        val b = dialog2.getButton(DialogInterface.BUTTON_POSITIVE)
-                        b.isEnabled = false
-                        et = dialog2.findViewById(R.id.editText)!!
-                        et.addTextChangedListener {
-                            b.isEnabled = try {
-                                NumberFormat.getInstance().parse(it.toString())!!.toFloat()
-                                true
-                            } catch (_: ParseException) {
-                                false
-                            }
-                        }
-                        cb = dialog2.findViewById(R.id.checkBox)!!
-                        cb.isChecked = eosChip.isChecked
-                    } else {
-                        val duration = sel * 60 * 1000
-                        val eos = duration == 0 || eosChip.isChecked
-                        instance?.setTimer(duration, eos)
-                    }
-                }
+                showSleepTimerSheet()
             }
         }
 
@@ -802,6 +697,169 @@ class FullBottomSheet
         if (key == null || key == "cookie_cover") {
             bottomSheetFullCover.setClip(prefs.getBooleanStrict("cookie_cover", false))
         }
+    }
+
+
+    /**
+     * Mod: sleep timer bottom sheet. Big tappable number (tap opens the
+     * keyboard for free entry), slider, 15/30/60/song-end preset chips,
+     * a large start button and the wait-until-song-end switch.
+     */
+    private fun showSleepTimerSheet() {
+        val sheetContext = wrappedContext ?: context
+        val sheet = BottomSheetDialog(sheetContext)
+        val view = LayoutInflater.from(sheetContext).inflate(R.layout.bottom_sheet_sleep_timer, null)
+        sheet.setContentView(view)
+        val input = view.findViewById<EditText>(R.id.timer_minutes_input)
+        val slider = view.findViewById<Slider>(R.id.timer_slider)
+        val chipGroup = view.findViewById<MaterialButtonToggleGroup>(R.id.timer_chip_group)
+        val startButton = view.findViewById<MaterialButton>(R.id.timer_start)
+        val eosSwitch = view.findViewById<MaterialSwitch>(R.id.timer_eos_switch)
+        eosSwitch.isChecked = prefs.getBooleanStrict("lastTimerEos", false)
+
+        var minutes = 30
+        var endOfSong = false
+        var syncing = false
+
+        fun refresh() {
+            if (!syncing) {
+                syncing = true
+                if (input.text.toString() != minutes.toString()) {
+                    input.setText(minutes.toString())
+                }
+                slider.value = minutes.coerceIn(1, 120).toFloat()
+                syncing = false
+            }
+            val chipId = when {
+                endOfSong -> R.id.timer_chip_end
+                minutes == 15 -> R.id.timer_chip_15
+                minutes == 30 -> R.id.timer_chip_30
+                minutes == 60 -> R.id.timer_chip_60
+                else -> View.NO_ID
+            }
+            if (chipGroup.checkedButtonId != chipId) {
+                if (chipId == View.NO_ID) chipGroup.clearChecked() else chipGroup.check(chipId)
+            }
+            input.isEnabled = !endOfSong
+            slider.isEnabled = !endOfSong
+            eosSwitch.isEnabled = !endOfSong
+            startButton.text = if (endOfSong) {
+                sheetContext.getString(R.string.timer_start_end_of_song)
+            } else {
+                sheetContext.getString(R.string.timer_start_minutes, minutes)
+            }
+            startButton.isEnabled = endOfSong || minutes > 0
+        }
+
+        slider.addOnChangeListener { _, value, fromUser ->
+            if (fromUser && !syncing) {
+                minutes = value.toInt().coerceAtLeast(1)
+                endOfSong = false
+                refresh()
+            }
+        }
+        chipGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (!isChecked) return@addOnButtonCheckedListener
+            when (checkedId) {
+                R.id.timer_chip_15 -> { minutes = 15; endOfSong = false }
+                R.id.timer_chip_30 -> { minutes = 30; endOfSong = false }
+                R.id.timer_chip_60 -> { minutes = 60; endOfSong = false }
+                R.id.timer_chip_end -> endOfSong = true
+                else -> return@addOnButtonCheckedListener
+            }
+            refresh()
+        }
+        input.addTextChangedListener {
+            if (syncing) return@addTextChangedListener
+            val parsed = it?.toString()?.toIntOrNull()
+            if (parsed != null && parsed > 0) {
+                minutes = parsed
+                endOfSong = false
+                // Keep the typed text (and cursor) as-is; only sync the rest.
+                syncing = true
+                slider.value = minutes.coerceIn(1, 120).toFloat()
+                syncing = false
+                refresh()
+            } else {
+                startButton.isEnabled = false
+            }
+        }
+        input.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                input.clearFocus()
+                true
+            } else false
+        }
+        startButton.setOnClickListener {
+            if (endOfSong) {
+                instance?.setTimer(0, true)
+            } else if (minutes > 0) {
+                instance?.setTimer(minutes * 60 * 1000, eosSwitch.isChecked)
+            }
+            sheet.dismiss()
+        }
+        refresh()
+        sheet.show()
+    }
+
+    /**
+     * Mod: audio signal chain as grouped label/value rows with localized
+     * section titles, instead of the raw "== ... ==" text dump.
+     */
+    private fun showSignalChainDialog() {
+        val dialogContext = wrappedContext ?: context
+        val sections = currentFormat?.prettySections(context)
+        val builder = MaterialAlertDialogBuilder(dialogContext)
+            .setTitle(R.string.audio_signal_chain)
+            .setPositiveButton(android.R.string.ok) { _, _ -> }
+        if (sections.isNullOrEmpty()) {
+            builder.setMessage(R.string.audio_not_initialized).show()
+            return
+        }
+        val density = dialogContext.resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+        val primary = MaterialColors.getColor(
+            dialogContext, com.google.android.material.R.attr.colorPrimary, Color.GRAY
+        )
+        val onSurfaceVariant = MaterialColors.getColor(
+            dialogContext, com.google.android.material.R.attr.colorOnSurfaceVariant, Color.GRAY
+        )
+        val container = LinearLayout(dialogContext).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(8), dp(24), dp(8))
+        }
+        for ((title, rows) in sections) {
+            if (title.isNotEmpty()) {
+                container.addView(TextView(dialogContext).apply {
+                    text = title
+                    textSize = 15f
+                    setTextColor(primary)
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setPadding(0, dp(16), 0, dp(4))
+                })
+            }
+            for ((label, value) in rows) {
+                container.addView(LinearLayout(dialogContext).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    setPadding(0, dp(3), 0, dp(3))
+                    if (label.isNotEmpty()) {
+                        addView(TextView(dialogContext).apply {
+                            text = label
+                            textSize = 14f
+                            setTextColor(onSurfaceVariant)
+                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                        })
+                    }
+                    addView(TextView(dialogContext).apply {
+                        text = value
+                        textSize = 14f
+                        gravity = Gravity.END
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f)
+                    })
+                })
+            }
+        }
+        builder.setView(ScrollView(dialogContext).apply { addView(container) }).show()
     }
 
     private fun showPlaybackSpeedDialog() {
