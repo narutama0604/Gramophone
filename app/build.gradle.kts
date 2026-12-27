@@ -419,15 +419,3 @@ tasks.configureEach {
         dependsOn(decodeModKeystore)
     }
 }
-
-// TEMP DIAGNOSTIC - remove after use
-tasks.configureEach {
-    if (name.contains("compile") && name.contains("Kotlin")) {
-        logging.addStandardOutputListener { msg ->
-            val s = msg.toString().trim()
-            if (s.startsWith("e:")) {
-                println("::error::KDIAG " + s.replace("\n", " | ").take(900))
-            }
-        }
-    }
-}
