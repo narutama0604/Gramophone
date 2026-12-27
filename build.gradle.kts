@@ -27,3 +27,15 @@ tasks.withType(JavaCompile::class.java) {
     options.compilerArgs.add("-Xlint:all")
 }
 
+
+// TEMP DIAGNOSTIC - remove after use
+gradle.buildFinished {
+    val f = failure
+    if (f != null) {
+        var e: Throwable? = f
+        while (e != null) {
+            println("::error::DIAG " + (e.message ?: e.toString()).replace("\n", " | ").take(900))
+            e = e.cause
+        }
+    }
+}
