@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mod: SearchBar-style pill background for the search screen.
+     Radius is half of the 56dp bar height so the ends are fully round. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="28dp" />
+    <solid android:color="?attr/colorSurfaceContainerHigh" />
+</shape>
