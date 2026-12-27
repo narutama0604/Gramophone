@@ -3,18 +3,18 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
-    android:layout_width="148dp"
+    android:layout_width="112dp"
     android:layout_height="wrap_content"
     android:background="?attr/selectableItemBackground"
     android:clickable="true"
     android:focusable="true"
     android:orientation="vertical"
-    android:padding="8dp">
+    android:padding="6dp">
 
     <com.google.android.material.card.MaterialCardView
         style="?materialCardViewFilledStyle"
-        android:layout_width="132dp"
-        android:layout_height="132dp"
+        android:layout_width="100dp"
+        android:layout_height="100dp"
         app:cardCornerRadius="@dimen/grid_round_corner_size">
 
         <ImageView
@@ -52,7 +52,7 @@
             android:fontFamily="sans-serif"
             android:singleLine="true"
             android:textColor="?attr/colorOnSurface"
-            android:textSize="15sp"
+            android:textSize="14sp"
             app:textFontWeight="500"
             tools:text="Example Title" />
     </LinearLayout>
@@ -65,7 +65,7 @@
         android:fontFamily="sans-serif"
         android:singleLine="true"
         android:textColor="?attr/colorOnSurfaceVariant"
-        android:textSize="13sp"
+        android:textSize="12sp"
         app:textFontWeight="500"
         tools:text="Example Artist" />
 </LinearLayout>
