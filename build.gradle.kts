@@ -46,11 +46,13 @@ gradle.buildFinished {
 
 // Mod diagnostic: capture compiler error lines for the annotation above.
 val capturedErrors = mutableListOf<String>()
-logging.addStandardErrorListener { text ->
+val captureLine: (CharSequence) -> Unit = { text ->
     text.toString().lineSequence()
-        .filter { it.startsWith("e: ") || it.contains("error:") }
+        .filter { it.contains("e: ") || it.contains("error:") || it.contains(".kt:") }
         .forEach { if (capturedErrors.size < 40) capturedErrors.add(it) }
 }
+logging.addStandardErrorListener(captureLine)
+logging.addStandardOutputListener(captureLine)
 gradle.buildFinished {
     if (failure != null && capturedErrors.isNotEmpty()) {
         val text = capturedErrors.joinToString("\n")
