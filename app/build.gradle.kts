@@ -383,3 +383,31 @@ fun readProperties(propertiesFile: File) = Properties().apply {
         load(fis)
     }
 }
+
+// Mod diagnostic: capture Kotlin compiler messages from the compile
+// task's own logger and surface them as a CI annotation (job logs
+// are not visible without sign-in on this fork).
+val capturedCompilerErrors = mutableListOf<String>()
+tasks.configureEach {
+    if (name.startsWith("compile") && name.endsWith("Kotlin")) {
+        val capture: (CharSequence) -> Unit = { text ->
+            text.toString().lineSequence()
+                .filter { it.contains("e: ") || it.contains("error:") || it.contains(".kt:") }
+                .forEach {
+                    if (capturedCompilerErrors.size < 40) capturedCompilerErrors.add(it)
+                }
+        }
+        logging.addStandardOutputListener(capture)
+        logging.addStandardErrorListener(capture)
+        logging.captureStandardOutput(org.gradle.api.logging.LogLevel.LIFECYCLE)
+        logging.captureStandardError(org.gradle.api.logging.LogLevel.LIFECYCLE)
+    }
+}
+gradle.buildFinished {
+    if (failure != null && capturedCompilerErrors.isNotEmpty()) {
+        val text = capturedCompilerErrors.joinToString("\n")
+            .replace("%", "%25").replace("\n", "%0A").replace("\r", "%0D")
+            .take(4000)
+        println("::error::KOTLIN ERRORS: $text")
+    }
+}
