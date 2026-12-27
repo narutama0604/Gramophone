@@ -423,7 +423,7 @@ tasks.configureEach {
 // TEMP DIAGNOSTIC - remove after use
 tasks.configureEach {
     if (name.contains("compile") && name.contains("Kotlin")) {
-        logging.addStandardErrorListener { msg ->
+        logging.addStandardOutputListener { msg ->
             val s = msg.toString().trim()
             if (s.startsWith("e:")) {
                 println("::error::KDIAG " + s.replace("\n", " | ").take(900))
