@@ -54,6 +54,26 @@ android {
                 keyPassword = resolveProperties("AKANE2_RELEASE_KEY_PASSWORD")
             }
         }
+        // Mod: fixed signing key for the personal mod build so CI artifacts can
+        // be installed over the previous version. The keystore is stored as
+        // base64 text (snapshot pushes cannot carry binary files) and decoded
+        // here at configuration time. This repository is private; do not reuse
+        // this key for anything public.
+        create("mod") {
+            val encoded = file("mod-signing.keystore.b64")
+            if (encoded.exists()) {
+                val decoded = java.io.File(projectDir, "build/mod-signing.keystore")
+                decoded.parentFile.mkdirs()
+                decoded.writeBytes(
+                    java.util.Base64.getMimeDecoder()
+                        .decode(encoded.readText())
+                )
+                storeFile = decoded
+                storePassword = "gramophone-mod"
+                keyAlias = "gramophone-mod"
+                keyPassword = "gramophone-mod"
+            }
+        }
     }
 
     androidResources {
@@ -227,6 +247,7 @@ android {
             )
             isPseudoLocalesEnabled = true
             applicationIdSuffix = ".debug"
+            signingConfig = signingConfigs.getByName("mod")
         }
         forEach {
             it.vcsInfo {
