@@ -819,7 +819,7 @@ class FullBottomSheet
         val density = dialogContext.resources.displayMetrics.density
         fun dp(value: Int) = (value * density).toInt()
         val primary = MaterialColors.getColor(
-            dialogContext, com.google.android.material.R.attr.colorPrimary, Color.GRAY
+            dialogContext, androidx.appcompat.R.attr.colorPrimary, Color.GRAY
         )
         val onSurfaceVariant = MaterialColors.getColor(
             dialogContext, com.google.android.material.R.attr.colorOnSurfaceVariant, Color.GRAY
