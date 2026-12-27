@@ -51,8 +51,10 @@ val captureLine: (CharSequence) -> Unit = { text ->
         .filter { it.contains("e: ") || it.contains("error:") || it.contains(".kt:") }
         .forEach { if (capturedErrors.size < 40) capturedErrors.add(it) }
 }
-logging.addStandardErrorListener(captureLine)
-logging.addStandardOutputListener(captureLine)
+allprojects {
+    logging.addStandardErrorListener(captureLine)
+    logging.addStandardOutputListener(captureLine)
+}
 gradle.buildFinished {
     if (failure != null && capturedErrors.isNotEmpty()) {
         val text = capturedErrors.joinToString("\n")
