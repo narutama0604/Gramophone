@@ -127,6 +127,9 @@ class NewLyricsView(context: Context, attrs: AttributeSet?) : ScrollingView2(con
     private var exitStartMs = -1L
     private val entranceInterpolator = PathInterpolator(0.2f, 0f, 0f, 1f)
     private val blurPaint = Paint()
+    // Paint has no renderEffect; blur is applied via a RenderNode.
+    private val blurNode: RenderNode? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) RenderNode("lyricsBlur") else null
     private var cachedNearBlur: RenderEffect? = null
     private var cachedFarBlur: RenderEffect? = null
 
@@ -856,19 +859,29 @@ class NewLyricsView(context: Context, attrs: AttributeSet?) : ScrollingView2(con
                         // Current line is bold (spec). The layout paint is
                         // shared, so draw this one line directly with fake
                         // bold instead of through the cached RenderNode.
-                        if (blurEffect != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            // Blur is still animating away on the line that
-                            // just became current.
-                            blurPaint.alpha = (lineAlpha * 255).toInt()
-                            blurPaint.renderEffect = blurEffect
-                            canvas.saveLayer(layerBounds, blurPaint)
-                            blurPaint.renderEffect = null
-                        } else if (lineAlpha < 1f)
-                            canvas.saveLayerAlpha(layerBounds, (lineAlpha * 255).toInt())
                         defaultTextPaint.isFakeBoldText = true
                         translationTextPaint.isFakeBoldText = true
                         translationBackgroundTextPaint.isFakeBoldText = true
-                        it.layout.draw(canvas)
+                        if (blurEffect != null && blurNode != null &&
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                        ) {
+                            // Blur is still animating away on the line that
+                            // just became current. Paint has no
+                            // renderEffect, so record into a RenderNode.
+                            blurNode.setPosition(0, 0, width.toInt(), it.layout.height)
+                            val nodeCanvas = blurNode.beginRecording()
+                            it.layout.draw(nodeCanvas)
+                            blurNode.endRecording()
+                            blurNode.setRenderEffect(blurEffect)
+                            if (lineAlpha < 1f)
+                                canvas.saveLayerAlpha(layerBounds, (lineAlpha * 255).toInt())
+                            canvas.drawRenderNode(blurNode)
+                            blurNode.setRenderEffect(null)
+                        } else {
+                            if (lineAlpha < 1f)
+                                canvas.saveLayerAlpha(layerBounds, (lineAlpha * 255).toInt())
+                            it.layout.draw(canvas)
+                        }
                         defaultTextPaint.isFakeBoldText = false
                         translationTextPaint.isFakeBoldText = false
                         translationBackgroundTextPaint.isFakeBoldText = false
@@ -885,15 +898,22 @@ class NewLyricsView(context: Context, attrs: AttributeSet?) : ScrollingView2(con
                         if (lineAlpha < 1f)
                             canvas.saveLayerAlpha(layerBounds, (lineAlpha * 255).toInt())
                         canvas.drawRenderNode(node!!)
+                    } else if (blurEffect != null && blurNode != null &&
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                    ) {
+                        blurNode.setPosition(0, 0, width.toInt(), it.layout.height)
+                        val nodeCanvas = blurNode.beginRecording()
+                        it.layout.draw(nodeCanvas)
+                        blurNode.endRecording()
+                        blurNode.setRenderEffect(blurEffect)
+                        if (lineAlpha < 1f)
+                            canvas.saveLayerAlpha(layerBounds, (lineAlpha * 255).toInt())
+                        canvas.drawRenderNode(blurNode)
+                        blurNode.setRenderEffect(null)
                     } else {
-                        blurPaint.alpha = (lineAlpha * 255).toInt()
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
-                            blurPaint.renderEffect = blurEffect
-                        if (lineAlpha < 1f || blurEffect != null)
-                            canvas.saveLayer(layerBounds, blurPaint)
+                        if (lineAlpha < 1f)
+                            canvas.saveLayerAlpha(layerBounds, (lineAlpha * 255).toInt())
                         it.layout.draw(canvas)
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
-                            blurPaint.renderEffect = null
                     }
                     canvas.restoreToCount(saveCount)
                 }
