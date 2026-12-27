@@ -27,3 +27,20 @@ doctor {
 tasks.withType(JavaCompile::class.java) {
     options.compilerArgs.add("-Xlint:all")
 }
+
+// Mod diagnostic: surface build failure causes as CI annotations
+// (job logs are not visible without sign-in on this fork).
+gradle.buildFinished {
+    failure?.let { f ->
+        var cause: Throwable? = f
+        val messages = mutableListOf<String>()
+        while (cause != null) {
+            cause.message?.let { messages.add(it) }
+            cause = cause.cause
+        }
+        val text = messages.joinToString(" | ")
+            .replace("%", "%25").replace("\n", "%0A").replace("\r", "%0D")
+            .take(4000)
+        println("::error::BUILD FAILURE: $text")
+    }
+}
