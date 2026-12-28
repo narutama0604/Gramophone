@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- UNUSED (mod cleanup 2026-12-28): artwork glow was removed; kept only because snapshot pushes cannot delete files. Safe to delete. -->
 <!-- Mod: rounded clip outline for the artwork glow.
      Radius = cover corner radius (22dp) + glow overhang (12dp). -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"

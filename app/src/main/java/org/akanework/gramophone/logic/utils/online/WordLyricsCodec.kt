@@ -11,7 +11,7 @@ import java.util.Base64
 import java.util.zip.Inflater
 
 /**
- * KuGou（KRC）と QQ Music（QRC）の単語単位の歌詞を、Sonata が読める TTML に直す（3.1）。
+ * KuGou（KRC）と QQ Music（QRC）の単語単位の歌詞を、Gramophone が読める TTML に直す（3.1）。
  *
  * - KRC: base64 → 先頭 4 バイト（"krc1"）を飛ばし、16 バイトの鍵で XOR → zlib を戻す。
  *   行は `[行の開始,長さ]<行頭からのずれ,長さ,0>文字…`

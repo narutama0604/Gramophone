@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- UNUSED (mod cleanup 2026-12-28): custom-minutes dialog was replaced by the sleep-timer bottom sheet; kept only because snapshot pushes cannot delete files. Safe to delete. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"

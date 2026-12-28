@@ -22,8 +22,6 @@ import android.animation.AnimatorListenerAdapter
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.util.AttributeSet
 import android.view.View
 import android.graphics.drawable.InsetDrawable
@@ -81,7 +79,6 @@ class PlayerBottomSheet private constructor(
         get() = context as MainActivity
     private val lifecycleOwner: LifecycleOwner
         get() = activity
-    private val handler = Handler(Looper.getMainLooper())
     private val instance: MediaController?
         get() = activity.getPlayer()
     private val fragmentContainer: View by lazy { activity.findViewById(R.id.container)!! }
@@ -282,19 +279,6 @@ class PlayerBottomSheet private constructor(
                     }
                 }
             }
-            /*
-            lyricSheetBackCallback = object : OnBackPressedCallback(enabled = false) {
-                override fun handleOnBackPressed() {
-                    bottomSheetFullLyricRecyclerView.fadOutAnimation(LYRIC_FADE_TRANSITION_SEC)
-                    bottomSheetFullLyricGradientViewUp.fadOutAnimation(LYRIC_FADE_TRANSITION_SEC)
-                    bottomSheetFullLyricGradientViewDown.fadOutAnimation(LYRIC_FADE_TRANSITION_SEC)
-                    bottomSheetLyricButton.isChecked = false
-                    activity.onBackPressedDispatcher.addCallback(activity, bottomSheetBackCallback!!)
-                    bottomSheetBackCallback!!.isEnabled = true
-                }
-            }
-
-             */
             activity.onBackPressedDispatcher.addCallback(activity, bottomSheetBackCallback!!)
             standardBottomSheetBehavior!!.addBottomSheetCallback(bottomSheetCallback)
             // this is required after onRestoreSavedInstanceState() in BottomSheetBehaviour
@@ -355,12 +339,11 @@ class PlayerBottomSheet private constructor(
         // fullPlayer should extend into system bars AND display cutout. previewPlayer can't use
         // fitsSystemWindows because it doesn't want top padding from status bar.
         // We have to do it manually, duh.
-        // Mod (Expressive batch 2): floating mini player. The
-        // preview is a rounded card (20dp, bg_preview_player)
-        // inset by floating margins + system insets; padding
-        // matches the background inset so peek height and the
-        // fragment bottom padding include the float gap, and the
-        // sheet itself is transparent (see activity_main.xml).
+        // Mod (home redesign): the preview is the bottom dock capsule
+        // (36dp, bg_preview_player) inset by floating margins + system
+        // insets; padding matches the background inset so peek height
+        // and the fragment bottom padding include the float gap, and
+        // the sheet itself is transparent (see activity_main.xml).
         val floatH = 12.dpToPx(context)
         val floatTop = 4.dpToPx(context)
         val floatBottom = 8.dpToPx(context)

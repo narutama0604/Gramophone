@@ -14,7 +14,6 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.ImageView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -549,10 +548,6 @@ class AlbumMetadataBatchFragment : BaseFragment(false) {
                     androidx.appcompat.R.attr.colorPrimary,
                 )
         }
-    }
-
-    private fun toast(resId: Int) {
-        if (isAdded) Toast.makeText(requireContext(), resId, Toast.LENGTH_SHORT).show()
     }
 
     companion object {

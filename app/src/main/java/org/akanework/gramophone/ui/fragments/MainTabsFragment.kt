@@ -33,8 +33,7 @@ import org.akanework.gramophone.R
  */
 class MainTabsFragment : BaseFragment(true) {
 
-    var selectedTab: Int = TAB_HOME
-        private set
+    private var selectedTab: Int = TAB_HOME
 
     private val containerIds = listOf(
         R.id.main_tab_home, R.id.main_tab_search, R.id.main_tab_library

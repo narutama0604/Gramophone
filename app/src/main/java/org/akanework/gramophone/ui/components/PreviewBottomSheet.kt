@@ -31,12 +31,7 @@ import androidx.core.view.ViewCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
-import coil3.asDrawable
 import coil3.dispose
-import coil3.imageLoader
-import coil3.request.Disposable
-import coil3.request.ImageRequest
-import coil3.request.allowHardware
 import coil3.request.error
 import coil3.size.Scale
 import com.google.android.material.button.MaterialButton
@@ -66,9 +61,6 @@ class PreviewBottomSheet(
     private val dockTabs: List<LinearLayout>
     private val dockTabLabels: List<TextView>
     private var dockTabAnimator: ValueAnimator? = null
-    var selectedDockTab: Int = 0
-        private set
-
     constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int) :
             this(context, attrs, defStyleAttr, 0)
 
@@ -171,7 +163,6 @@ class PreviewBottomSheet(
      * (EB mock). Colours come from Material You theme attrs.
      */
     fun applyDockTabState(index: Int, animate: Boolean = true) {
-        selectedDockTab = index
         val selectedBg = AppCompatResources.getDrawable(
             context, R.drawable.bg_dock_tab_selected
         )

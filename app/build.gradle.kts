@@ -59,8 +59,9 @@ android {
         // be installed over the previous version. The keystore is stored as
         // base64 text (snapshot pushes cannot carry binary files) and decoded
         // by the decodeModKeystore task below (no configuration-time IO, which
-        // configuration cache rejects). This repository is private; do not
-        // reuse this key for anything public.
+        // configuration cache rejects). This is a PUBLIC repository, so
+        // anyone can sign with this key; it only exists so personal builds
+        // can update in place. Never reuse it for public distribution.
         create("mod") {
             storeFile = File(projectDir, "build/mod-signing.keystore")
             storeType = "PKCS12"

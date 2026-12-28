@@ -171,7 +171,7 @@ object TagEditor {
         return block(pfd.detachFd())
     }
 
-    fun detectImageMimeType(data: ByteArray): String = when {
+    private fun detectImageMimeType(data: ByteArray): String = when {
         data.size >= 3 && data[0] == 0xFF.toByte() && data[1] == 0xD8.toByte() -> "image/jpeg"
         data.size >= 8 && data[0] == 0x89.toByte() && data[1] == 'P'.code.toByte() -> "image/png"
         data.size >= 12 && data.copyOfRange(8, 12).contentEquals("WEBP".toByteArray()) ->

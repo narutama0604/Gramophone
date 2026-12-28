@@ -8,7 +8,7 @@ package org.akanework.gramophone.logic.utils.online
 
 /** Lyrics を .lrc テキストにする。単語単位は enhanced LRC の <mm:ss.xx> タグで残す */
 object LrcWriter {
-    fun stamp(ms: Long): String {
+    private fun stamp(ms: Long): String {
         val t = ms.coerceAtLeast(0)
         val m = t / 60_000
         val s = (t % 60_000) / 1000

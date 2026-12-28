@@ -32,14 +32,6 @@ data class Lyrics(
     val source: String? = null,
 )
 
-/** 行の終わり（行の end が無ければ次の行の始まり）。時間の無い歌詞は -1 */
-fun Lyrics.endOf(line: LyricLine): Long {
-    if (!synced) return -1L
-    if (line.endMs > line.timeMs) return line.endMs
-    val i = lines.indexOf(line)
-    return lines.getOrNull(i + 1)?.timeMs?.takeIf { it > line.timeMs } ?: (line.timeMs + 5_000L)
-}
-
 object LrcParser {
     private val tag = Regex("""\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]""")
     private val offsetRe = Regex("""^\[offset:\s*(-?\d+)\s*\]""", RegexOption.IGNORE_CASE)
@@ -86,18 +78,4 @@ object LrcParser {
         }
     }
 
-    /** positionMs 以下で最後の行のindex。まだ最初の行より前なら -1 */
-    fun currentIndex(lines: List<LyricLine>, positionMs: Long): Int {
-        var lo = 0
-        var hi = lines.size - 1
-        var ans = -1
-        while (lo <= hi) {
-            val mid = (lo + hi) ushr 1
-            if (lines[mid].timeMs <= positionMs) {
-                ans = mid
-                lo = mid + 1
-            } else hi = mid - 1
-        }
-        return ans
-    }
 }

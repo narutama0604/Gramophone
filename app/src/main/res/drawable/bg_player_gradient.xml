@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- UNUSED (mod cleanup 2026-12-28): blurred-artwork background was replaced by TonalGradient; kept only because snapshot pushes cannot delete files. Safe to delete. -->
 <!-- Mod: Apple Music style darkening gradient over the blurred artwork
      background. Lighter at the top so the artwork colour shows through,
      darker towards the bottom where the controls sit. -->

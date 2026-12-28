@@ -19,6 +19,7 @@ package org.akanework.gramophone.ui.fragments
 
 import android.os.Bundle
 import android.view.View
+import android.widget.Toast
 import androidx.fragment.app.Fragment
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.transition.MaterialSharedAxis
@@ -39,6 +40,11 @@ abstract class BaseFragment(val wantsPlayer: Boolean? = null) : Fragment() {
 
     protected val mainActivity
         get() = requireActivity() as MainActivity
+
+    /** Mod: short toast shared by the tag/batch tool screens. */
+    protected fun toast(resId: Int) {
+        if (isAdded) Toast.makeText(requireContext(), resId, Toast.LENGTH_SHORT).show()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

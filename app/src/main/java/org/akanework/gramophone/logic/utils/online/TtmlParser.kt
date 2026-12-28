@@ -11,14 +11,13 @@ import org.w3c.dom.Node
 import org.xml.sax.InputSource
 import java.io.StringReader
 import javax.xml.parsers.DocumentBuilderFactory
-import kotlin.math.abs
 
 /**
  * TTML パーサ (Apple Music / カラオケ系の word-by-word 歌詞用)。
  *
  * - <p> を行、<span> を単語として読む
  * - 時刻は hh:mm:ss.mmm / mm:ss.mmm / ss.mmm / hh:mm:ss:ff(フレーム) に対応
- * - ttm:role="x-translation" / "x-transliteration" の要素は辞書として扱い、本文から除外
+ * - ttm:role="x-translation" / "x-transliteration" の要素は本文から除外
  * - 単語の文字範囲 (startChar/endChar) を line.text 基準で持つので、UI 側で部分着色できる
  *
  * 参考仕様: W3C TTML1 (https://www.w3.org/TR/ttml1/)
@@ -203,7 +202,7 @@ object TtmlParser {
         parseTime(attrLocal(el, name), frameRate)
 
     /** TTML の時刻表現をミリ秒へ。不正なら null */
-    fun parseTime(raw: String?, frameRate: Double = DEFAULT_FRAME_RATE): Long? {
+    private fun parseTime(raw: String?, frameRate: Double = DEFAULT_FRAME_RATE): Long? {
         val s = raw?.trim()?.replace(',', '.') ?: return null
         if (s.isEmpty()) return null
         // TTML offset-time (10s / 250ms / 2m / 1h)

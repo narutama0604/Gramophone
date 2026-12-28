@@ -13,7 +13,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -53,7 +52,7 @@ import org.nift4.mediastorecompat.MediaStoreCompat
  */
 class AlbumLyricsBatchFragment : BaseFragment(false) {
 
-    private enum class Status { CHECKING, HAS, MISSING, FETCHING, FETCHED, NOT_FOUND, FAILED }
+    private enum class Status { CHECKING, HAS, MISSING, FETCHING, FETCHED, NOT_FOUND }
 
     private class Row(val item: MediaItem) {
         var status: Status = Status.CHECKING
@@ -285,7 +284,6 @@ class AlbumLyricsBatchFragment : BaseFragment(false) {
                 Status.FETCHING -> R.string.batch_status_fetching
                 Status.FETCHED -> R.string.batch_status_fetched
                 Status.NOT_FOUND -> R.string.batch_status_not_found
-                Status.FAILED -> R.string.batch_status_failed
             }
         )
         return if (row.note != null) "$base · ${row.note}" else base
@@ -320,10 +318,6 @@ class AlbumLyricsBatchFragment : BaseFragment(false) {
                 cover.setImageResource(R.drawable.ic_default_cover)
             }
         }
-    }
-
-    private fun toast(resId: Int) {
-        if (isAdded) Toast.makeText(requireContext(), resId, Toast.LENGTH_SHORT).show()
     }
 
     companion object {

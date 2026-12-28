@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- UNUSED (mod cleanup 2026-12-28): replaced by bottom_sheet_sleep_timer; kept only because snapshot pushes cannot delete files. Safe to delete. -->
 <!-- Mod (Expressive batch 2): minutes are picked with
      MaterialButtonToggleGroup chip rows (single selection across
      rows, synced in FullBottomSheet) instead of a plain ListView.

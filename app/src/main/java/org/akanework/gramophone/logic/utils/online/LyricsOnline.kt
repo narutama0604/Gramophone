@@ -46,15 +46,15 @@ data class LyricsQuery(val title: String, val artist: String, val album: String?
     val seconds: Long get() = durationMs / 1000
 
     /** 検索用に整えた曲名（feat. や「Official Video」を外す。Remix / Live などの版の違いは残す） */
-    val cleanTitle: String get() = LyricsText.cleanTitle(title)
-    val cleanArtist: String get() = LyricsText.cleanArtist(artist)
+    val cleanTitle: String = LyricsText.cleanTitle(title)
+    val cleanArtist: String = LyricsText.cleanArtist(artist)
 
     /** アーティスト名の空白揺れ（「藤井 風」と「藤井風」）。日本語などで空白を詰めた形も試す */
-    val artistVariants: List<String>
-        get() = listOf(cleanArtist, cleanArtist.replace(" ", "")).filter { it.isNotBlank() }.distinct()
+    val artistVariants: List<String> =
+        listOf(cleanArtist, cleanArtist.replace(" ", "")).filter { it.isNotBlank() }.distinct()
 }
 
-/** 文字列の整形（純関数、テストあり） */
+/** 文字列の整形（純関数） */
 object LyricsText {
     private val credits = listOf(
         Regex("""\s*[(\[（]\s*(feat|ft|featuring|with)\b[^)\]）]*[)\]）]""", RegexOption.IGNORE_CASE),
@@ -98,8 +98,6 @@ object LyricsText {
             .filter { it.isLetterOrDigit() }
 }
 
-enum class LyricsOutcome { FOUND, NOT_FOUND, OFFLINE }
-
 /** 取得先ごとに見つかった歌詞（「歌詞のバージョン」の 1 行） */
 data class LyricsVersion(val source: LyricsSource, val raw: String, val lyrics: Lyrics) {
     /** 中身が同じかどうかの目印（lrc.red と lrc.red v1 のように同じ歌詞が別の入口から来ることがある） */
@@ -114,9 +112,6 @@ data class LyricsVersion(val source: LyricsSource, val raw: String, val lyrics: 
             list.sortedWith(compareBy({ if (it.lyrics.wordLevel) 0 else if (it.lyrics.synced) 1 else 2 }, { it.source.ordinal }))
     }
 }
-
-/** @param stale 保存済みの歌詞が行単位のまま古くなっている（取得先が単語単位に更新しているかもしれない） */
-data class LyricsFind(val lyrics: Lyrics?, val outcome: LyricsOutcome, val stale: Boolean = false)
 
 object LyricsOnline {
     // lrc.red の利用条件: アプリ名を名乗る
@@ -207,7 +202,7 @@ object LyricsOnline {
     }
 
     /** 取得先の生の返事（TTML / LRC / LyricsPlus の JSON）を歌詞にする */
-    fun parse(raw: String, s: LyricsSource?): Lyrics? {
+    private fun parse(raw: String, s: LyricsSource?): Lyrics? {
         val body = raw.trim().removePrefix("\uFEFF")
         if (body.isEmpty()) return null
         if (s == LyricsSource.LYRICS_PLUS || body.startsWith("{\"lplus\"")) {
@@ -216,7 +211,7 @@ object LyricsOnline {
         return parseAny(body)?.takeIf { it.lines.any { l -> l.text.isNotBlank() } }
     }
 
-    fun parseAny(raw: String): Lyrics? {
+    private fun parseAny(raw: String): Lyrics? {
         val text = raw.removePrefix("\uFEFF")
         val trimmed = text.trimStart()
         if (trimmed.startsWith("<") && trimmed.contains("<tt", ignoreCase = true)) {
@@ -225,7 +220,7 @@ object LyricsOnline {
         return LrcParser.parse(text)
     }
 
-    internal fun fetch(s: LyricsSource, q: LyricsQuery): String? = when (s) {
+    private fun fetch(s: LyricsSource, q: LyricsQuery): String? = when (s) {
         LyricsSource.LRC_RED -> lrcRed(q)
         LyricsSource.BINI -> bini(q)
         LyricsSource.LYRICS_PLUS -> lyricsPlus(q)
@@ -414,7 +409,7 @@ object LyricsOnline {
      * iTunes Search API（Apple 公式・キー不要）で、米国カタログでの曲名とアーティスト名を引く。
      * 長さが ±3 秒以内で、ライブ版などの印が元の曲名と食い違わないものだけ採用する。
      */
-    internal fun appleAlias(q: LyricsQuery): LyricsQuery? {
+    private fun appleAlias(q: LyricsQuery): LyricsQuery? {
         val body = get(
             "https://itunes.apple.com/search?entity=song&limit=10&country=us&term=" + enc("${q.cleanTitle} ${q.cleanArtist}".trim()),
         ) ?: return null
@@ -477,7 +472,7 @@ object LyricsOnline {
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
     /** GET。2xx の本文だけ返し、それ以外は null（失敗は全部 null にして次の取得先へ） */
-    internal fun get(url: String, headers: Map<String, String> = emptyMap()): String? = try {
+    private fun get(url: String, headers: Map<String, String> = emptyMap()): String? = try {
         val c = URL(url).openConnection() as HttpURLConnection
         try {
             c.connectTimeout = 2_500
@@ -494,8 +489,6 @@ object LyricsOnline {
     } catch (_: Exception) {
         null
     }
-
-    // ------------------------------------------------------------ キャッシュ
 
 }
 
@@ -525,7 +518,7 @@ object KuGouText {
     }
 }
 
-/** LyricsPlus の JSON（行ごとの time / duration / text と、音節ごとの syllabus）を Sonata の歌詞にする */
+/** LyricsPlus の JSON（行ごとの time / duration / text と、音節ごとの syllabus）を歌詞モデルにする */
 object LyricsPlusJson {
     fun parse(json: String): Lyrics? {
         val o = runCatching { JSONObject(json) }.getOrNull() ?: return null
@@ -563,7 +556,7 @@ object LyricsPlusJson {
     }
 }
 
-/** 検索結果の選び方（テストあり） */
+/** 検索結果の選び方 */
 object LyricsPick {
     private fun timingRank(t: String): Int = when (t.lowercase(Locale.ROOT)) {
         "word", "syllable" -> 0

@@ -39,15 +39,12 @@ import com.google.android.material.color.MaterialColors
  */
 object TonalGradient {
 
-    /** Number of colour stops: top, middle, bottom. */
-    const val STOP_COUNT = 3
-
     fun isDark(context: Context): Boolean =
         (context.resources.configuration.uiMode and
             Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
     /**
-     * Returns the [STOP_COUNT] gradient colours (top, middle, bottom) for
+     * Returns the gradient colours (top, middle, bottom) for
      * the colour scheme visible from [context].
      *
      * @param pureDark when true (and in dark mode) the bottom stop is forced
@@ -108,7 +105,4 @@ object TonalGradient {
             cornerRadius = 0f
         }
 
-    /** Convenience: [colors] for [context] as a ready-to-use drawable. */
-    fun drawable(context: Context, pureDark: Boolean = false): GradientDrawable =
-        drawable(colors(context, pureDark))
 }

@@ -59,8 +59,8 @@ import kotlin.random.Random
 
 /**
  * HomeFragment (mod):
- *   Shelf-style home screen. No big title, just a settings button at the
- *   top end and vertically stacked shelves of horizontally scrolling
+ *   Shelf-style home screen: "Gramophone" title and a settings button at
+ *   the top, then vertically stacked shelves of horizontally scrolling
  *   cards: recently played, today's picks (date-seeded, stable within a
  *   day), most played, recently added, recent albums, genres, artists.
  *   Empty shelves are omitted. Tapping a card queues that shelf's list

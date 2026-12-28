@@ -72,6 +72,13 @@ import kotlin.properties.Delegates
 
 private const val TAG = "NewLyricsView"
 
+/**
+ * Lyrics screen (mod): current line large and sharp with word-by-word
+ * highlight, neighbouring lines progressively blurred (RenderNode on
+ * API 31+, alpha only below). The legacy [LyricsView] is still used when
+ * the lyric_ui_v2 setting is off. Open/close choreography lives in
+ * FullBottomSheet; this view only renders and scrolls the lines.
+ */
 class NewLyricsView(context: Context, attrs: AttributeSet?) : ScrollingView2(context, attrs),
     GestureDetector.OnGestureListener, GestureDetector.OnDoubleTapListener {
     // Mod (lyrics redesign): non-current lines are drawn at the base
@@ -429,8 +436,6 @@ class NewLyricsView(context: Context, attrs: AttributeSet?) : ScrollingView2(con
         val globalPaddingTop = spForRender!!.first[2]
         var heightSoFar = globalPaddingTop.toDouble()
         var heightSoFarWithoutTranslated = heightSoFar
-        var determineTimeUntilNext = false
-        var timeUntilNext = 0uL // TODO: remove if useless
         var firstScrollTarget: Int? = null
         var firstScrollTargetIdx: Int? = null
         var lastScrollTarget: Int? = null
@@ -606,24 +611,17 @@ class NewLyricsView(context: Context, attrs: AttributeSet?) : ScrollingView2(con
             )
                 animating = true
             if (it.line?.isTranslated != true && it.speaker?.isBackground != true) {
-                if (determineTimeUntilNext) {
-                    determineTimeUntilNext = false
-                    timeUntilNext = max(0uL, (it.line?.start ?: 0uL) - posForRender)
-                }
                 heightSoFarWithoutTranslated = heightSoFar
             }
             if (scrollTarget && firstScrollTarget == null) {
                 firstScrollTarget = heightSoFarWithoutTranslated.toInt()
                 firstScrollTargetIdx = i
-                determineTimeUntilNext = true
             }
             if (posForRender >= fadeInStart && it.line?.isTranslated != true
                 && it.speaker?.isBackground != true
             ) {
                 lastScrollTarget = heightSoFar.toInt()
                 lastScrollTargetIdx = i
-                if (firstScrollTarget == null)
-                    determineTimeUntilNext = true
             }
             heightSoFar += it.paddingTop.toFloat()
             val culledDown = heightSoFar > scrollY + height

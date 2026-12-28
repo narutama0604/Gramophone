@@ -49,6 +49,7 @@ import org.akanework.gramophone.logic.ui.placeholderScaleToFit
 import org.akanework.gramophone.logic.utils.online.LyricsQuery
 import org.akanework.gramophone.logic.utils.online.OnlineLyrics
 import org.akanework.gramophone.logic.utils.tag.MetadataSearch
+import org.akanework.gramophone.logic.utils.tag.AlbumBatch
 import org.akanework.gramophone.logic.utils.tag.TagEditor
 import java.io.File
 
@@ -262,7 +263,7 @@ class TagEditFragment : BaseFragment(false) {
         val pending = pendingLyrics != null
         // Mod: File.isFile はディスクアクセスなので IO スレッドで確認する
         viewLifecycleOwner.lifecycleScope.launch {
-            val sidecar = withContext(Dispatchers.IO) { findSidecarLyricsFile() }
+            val sidecar = withContext(Dispatchers.IO) { AlbumBatch.sidecarLyricsFile(mediaItem) }
             if (view == null) return@launch
             lyricsStatus.text = when {
                 pending -> getString(R.string.tag_lyrics_pending)
@@ -271,13 +272,6 @@ class TagEditFragment : BaseFragment(false) {
                 else -> getString(R.string.tag_lyrics_none)
             }
         }
-    }
-
-    private fun findSidecarLyricsFile(): File? {
-        val musicFile = mediaItem.getFile() ?: return null
-        return listOf("lrc", "ttml", "srt")
-            .map { File(musicFile.parentFile, musicFile.nameWithoutExtension + ".$it") }
-            .firstOrNull { it.isFile }
     }
 
     private fun lyricsQuery(): LyricsQuery {
@@ -301,7 +295,7 @@ class TagEditFragment : BaseFragment(false) {
         val musicFile = mediaItem.getFile()
         setBusy(true)
         CoroutineScope(Dispatchers.IO).launch {
-            val sidecar = findSidecarLyricsFile()
+            val sidecar = AlbumBatch.sidecarLyricsFile(mediaItem)
             var text = sidecar?.let {
                 runCatching { it.readText(Charsets.UTF_8) }.getOrNull()
             }?.takeIf { it.isNotBlank() }
@@ -595,10 +589,6 @@ class TagEditFragment : BaseFragment(false) {
         root.findViewById<MaterialButton>(R.id.button_save)?.isEnabled = !value
         root.findViewById<MaterialButton>(R.id.button_search_online)?.isEnabled = !value
         root.findViewById<MaterialButton>(R.id.button_embed_lyrics)?.isEnabled = !value
-    }
-
-    private fun toast(resId: Int) {
-        if (isAdded) Toast.makeText(requireContext(), resId, Toast.LENGTH_SHORT).show()
     }
 
     private fun toast(text: String) {
