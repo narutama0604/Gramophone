@@ -4,22 +4,27 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/main_tabs_root"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:clipChildren="true"
+    android:clipToPadding="true">
 
     <androidx.fragment.app.FragmentContainerView
         android:id="@+id/main_tab_home"
         android:layout_width="match_parent"
-        android:layout_height="match_parent" />
+        android:layout_height="match_parent"
+        android:background="?attr/colorSurface" />
 
     <androidx.fragment.app.FragmentContainerView
         android:id="@+id/main_tab_search"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:background="?attr/colorSurface"
         android:visibility="gone" />
 
     <androidx.fragment.app.FragmentContainerView
         android:id="@+id/main_tab_library"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:background="?attr/colorSurface"
         android:visibility="gone" />
 </FrameLayout>

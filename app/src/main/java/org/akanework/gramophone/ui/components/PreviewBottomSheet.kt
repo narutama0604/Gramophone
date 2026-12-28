@@ -102,6 +102,14 @@ class PreviewBottomSheet(
             findViewById(R.id.dock_tab_search_label),
             findViewById(R.id.dock_tab_library_label)
         )
+        // Labels must never wrap while their width animates
+        // from 0 to full; a wrapped label stacks one character
+        // per line and spills out of the 48dp tab.
+        dockTabLabels.forEach { label ->
+            label.isSingleLine = true
+            label.maxLines = 1
+            label.ellipsize = null
+        }
         dockTabs.forEachIndexed { index, tab ->
             // Every tab carries the pill drawable; its alpha
             // follows the dock position so the pill cross-fades

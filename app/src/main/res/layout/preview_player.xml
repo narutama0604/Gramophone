@@ -125,6 +125,8 @@
             android:layout_weight="2"
             android:background="@drawable/bg_dock_tab_selected"
             android:clickable="true"
+            android:clipChildren="true"
+            android:clipToPadding="true"
             android:focusable="true"
             android:gravity="center"
             android:orientation="horizontal">
@@ -141,6 +143,9 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
                 android:text="@string/dock_home"
+                android:ellipsize="none"
+                android:maxLines="1"
+                android:singleLine="true"
                 android:textSize="13sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -152,6 +157,8 @@
             android:layout_marginStart="6dp"
             android:layout_weight="1"
             android:clickable="true"
+            android:clipChildren="true"
+            android:clipToPadding="true"
             android:focusable="true"
             android:gravity="center"
             android:orientation="horizontal">
@@ -168,6 +175,9 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
                 android:text="@string/dock_search"
+                android:ellipsize="none"
+                android:maxLines="1"
+                android:singleLine="true"
                 android:textSize="13sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
@@ -180,6 +190,8 @@
             android:layout_marginStart="6dp"
             android:layout_weight="1"
             android:clickable="true"
+            android:clipChildren="true"
+            android:clipToPadding="true"
             android:focusable="true"
             android:gravity="center"
             android:orientation="horizontal">
@@ -196,6 +208,9 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
                 android:text="@string/dock_library"
+                android:ellipsize="none"
+                android:maxLines="1"
+                android:singleLine="true"
                 android:textSize="13sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
