@@ -117,8 +117,31 @@ class SearchFragment : BaseFragment(true) {
         return rootView
     }
 
+    /**
+     * Mod (dock swipe): the search page is shown while it slides
+     * through, so "not hidden" no longer means "selected". The
+     * keyboard only belongs up when search is the settled dock
+     * tab (or when pushed standalone by an intent, where there
+     * is no MainTabsFragment parent).
+     */
+    private fun isDockSelected(): Boolean {
+        val parent = parentFragment as? MainTabsFragment ?: return !isHidden
+        return parent.selectedTab == MainTabsFragment.TAB_SEARCH
+    }
+
+    fun onDockSelectionChanged(selected: Boolean) {
+        if (!::editText.isInitialized || !isAdded) return
+        if (selected) {
+            if (!isHidden && !mainActivity.playerBottomSheet.visibleAndExpanded)
+                requireActivity().showKeyboard(editText)
+        } else {
+            requireActivity().closeKeyboard(editText)
+            editText.clearFocus()
+        }
+    }
+
     override fun onPause() {
-        if (!isHidden) {
+        if (::editText.isInitialized) {
             requireActivity().closeKeyboard(editText)
         }
         super.onPause()
@@ -126,20 +149,22 @@ class SearchFragment : BaseFragment(true) {
 
     override fun onResume() {
         super.onResume()
-        if (!isHidden && !mainActivity.playerBottomSheet.visibleAndExpanded) {
+        if (!isHidden && isDockSelected() &&
+            !mainActivity.playerBottomSheet.visibleAndExpanded
+        ) {
             requireActivity().showKeyboard(editText)
-        } else {
+        } else if (::editText.isInitialized) {
             editText.clearFocus()
         }
     }
 
     override fun onHiddenChanged(hidden: Boolean) {
         if (hidden) {
-            requireActivity().closeKeyboard(editText)
+            if (::editText.isInitialized) requireActivity().closeKeyboard(editText)
             super.onHiddenChanged(true)
         } else {
             super.onHiddenChanged(false)
-            requireActivity().showKeyboard(editText)
+            if (isDockSelected()) requireActivity().showKeyboard(editText)
         }
     }
 

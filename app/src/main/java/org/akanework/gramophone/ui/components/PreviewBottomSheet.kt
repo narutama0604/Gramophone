@@ -17,6 +17,7 @@
 
 package org.akanework.gramophone.ui.components
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.util.AttributeSet
 import android.view.View
@@ -24,8 +25,10 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.content.res.AppCompatResources
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.HapticFeedbackConstantsCompat
 import androidx.core.view.ViewCompat
+import androidx.core.view.animation.PathInterpolatorCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
@@ -55,10 +58,17 @@ class PreviewBottomSheet(
     private val bottomSheetPreviewSubtitle: TextView
     private val bottomSheetPreviewControllerButton: MaterialButton
     private val bottomSheetPreviewNextButton: MaterialButton
-    // Mod (home redesign): dock tabs (home / search / library).
+    // Mod (home redesign + dock swipe): dock tabs (home /
+    // search / library). One float position (0..2) drives tab
+    // widths, labels, pill alpha, colours and the pages above,
+    // whether it comes from a tap animation or a finger drag.
     private val dockTabs: List<LinearLayout>
     private val dockTabLabels: List<TextView>
-    private var dockTabSpring: androidx.dynamicanimation.animation.SpringAnimation? = null
+    private val dockTabRow: DockTabRow
+    private var dockPosition: Float = 0f
+    private var dockAnimator: ValueAnimator? = null
+    private var dockDragStartPosition: Float = 0f
+    private var dockLabelFullWidths: List<Float>? = null
     constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int) :
             this(context, attrs, defStyleAttr, 0)
 
@@ -93,10 +103,37 @@ class PreviewBottomSheet(
             findViewById(R.id.dock_tab_library_label)
         )
         dockTabs.forEachIndexed { index, tab ->
+            // Every tab carries the pill drawable; its alpha
+            // follows the dock position so the pill cross-fades
+            // and stretches with the drag instead of switching.
+            tab.background = AppCompatResources.getDrawable(
+                context, R.drawable.bg_dock_tab_selected
+            )?.constantState?.newDrawable()
             tab.setOnClickListener {
                 ViewCompat.performHapticFeedback(it, HapticFeedbackConstantsCompat.CONTEXT_CLICK)
                 activity.selectDockTab(index)
             }
+        }
+        dockTabRow = findViewById(R.id.dock_tab_row)
+        dockTabRow.onDragStart = {
+            dockAnimator?.cancel()
+            dockDragStartPosition = dockPosition
+            activity.beginDockInteraction()
+        }
+        dockTabRow.onDrag = { dxPx ->
+            val stepPx = (dockTabRow.width * 0.375f).coerceAtLeast(1f)
+            setDockPosition(
+                (dockDragStartPosition + dxPx / stepPx).coerceIn(0f, 2f)
+            )
+        }
+        dockTabRow.onDragEnd = { velocityXPxPerSec ->
+            val stepPx = (dockTabRow.width * 0.375f).coerceAtLeast(1f)
+            val projected = dockPosition + velocityXPxPerSec / stepPx * 0.18f
+            val target = kotlin.math.round(projected).toInt().coerceIn(0, 2)
+            ViewCompat.performHapticFeedback(
+                dockTabRow, HapticFeedbackConstantsCompat.CONTEXT_CLICK
+            )
+            activity.selectDockTab(target)
         }
         findViewById<View>(R.id.dock_mini_row).setOnClickListener {
             if ((instance?.mediaItemCount ?: 0) > 0)
@@ -160,130 +197,147 @@ class PreviewBottomSheet(
     }
 
     /**
-     * Mod (home redesign): dock tab selection. The selected tab
-     * stretches to about twice the width and shows its label;
-     * weights animate over 350ms with cubic-bezier(0.2, 0, 0, 1)
-     * (EB mock). Colours come from Material You theme attrs.
+     * Mod (dock swipe): entry point kept for MainActivity.
+     * Animated switches run 550ms with the mock's
+     * cubic-bezier(.22, 1.18, .36, 1) - a slight overshoot
+     * that settles smoothly instead of snapping.
      */
     fun applyDockTabState(index: Int, animate: Boolean = true) {
-        val onSelected = MaterialColors.getColor(
-            this, com.google.android.material.R.attr.colorOnSecondaryContainer
-        )
-        val onSurfaceVariant = MaterialColors.getColor(
-            this, com.google.android.material.R.attr.colorOnSurfaceVariant
-        )
-        dockTabSpring?.cancel()
-        val targets = dockTabs.indices.map { if (it == index) 2f else 1f }
-        val row = dockTabs.first().parent as? View
+        if (!animate) {
+            dockAnimator?.cancel()
+            dockPosition = index.toFloat()
+            settleDockWeights(index)
+            activity.setDockPagePosition(dockPosition, settle = true)
+            return
+        }
+        animateDockTo(index)
+    }
+
+    private fun animateDockTo(index: Int) {
+        dockAnimator?.cancel()
+        val distance = kotlin.math.abs(index - dockPosition)
+        if (distance < 0.001f) {
+            settleDock(index)
+            return
+        }
+        // Full 550ms for a whole tab step (mock timing); a
+        // short snap-back after a drag is proportionally
+        // quicker but never abrupt.
+        val duration = (550f * distance.coerceIn(0.4f, 1f)).toLong()
+        dockAnimator = ValueAnimator.ofFloat(dockPosition, index.toFloat()).apply {
+            this.duration = duration
+            interpolator = PathInterpolatorCompat.create(0.22f, 1.18f, 0.36f, 1f)
+            addUpdateListener { setDockPosition(it.animatedValue as Float) }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                private var cancelled = false
+                override fun onAnimationCancel(animation: android.animation.Animator) {
+                    cancelled = true
+                }
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (!cancelled) settleDock(index)
+                }
+            })
+            start()
+        }
+    }
+
+    private fun settleDock(index: Int) {
+        dockPosition = index.toFloat()
+        settleDockWeights(index)
+        activity.onDockTabSettled(index)
+    }
+
+    /** Resting state: weights (not pixels) so rotation works. */
+    private fun settleDockWeights(index: Int) {
         val density = resources.displayMetrics.density
-        // EB mock: label max-width 0 -> 90px and margin-left 0 -> 8px
-        // transition together with the tab flex, background colour
-        // included. Measure each label's natural width up front.
-        val labelFull = dockTabLabels.map { label ->
+        val labelFull = dockLabelWidths()
+        dockTabs.forEachIndexed { i, tab ->
+            val selected = i == index
+            val lp = tab.layoutParams as LayoutParams
+            lp.width = 0
+            lp.weight = if (selected) 2f else 1f
+            tab.background?.alpha = if (selected) 255 else 0
+            val label = dockTabLabels[i]
+            val llp = label.layoutParams as LayoutParams
+            llp.width = if (selected) labelFull[i].toInt() else 0
+            llp.marginStart = if (selected) (8f * density).toInt() else 0
+            label.visibility = if (selected) View.VISIBLE else View.GONE
+            label.alpha = 1f
+        }
+        applyDockColours(index.toFloat())
+        dockTabRow.requestLayout()
+    }
+
+    private fun setDockPosition(position: Float) {
+        dockPosition = position
+        applyDockVisuals(position)
+        activity.setDockPagePosition(position, settle = false)
+    }
+
+    private fun dockLabelWidths(): List<Float> {
+        dockLabelFullWidths?.let { if (it.all { w -> w > 0f }) return it }
+        val widths = dockTabLabels.map { label ->
             label.measure(
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
             )
             label.measuredWidth.toFloat()
         }
-        fun applyFrame(f: Float) {
-            val clamped = f.coerceIn(0f, 1f)
-            dockTabs.forEachIndexed { i, tab ->
-                val selected = i == index
-                val lp = tab.layoutParams as LayoutParams
-                val startW = startWidths[i]
-                lp.weight = 0f
-                lp.width = (startW + (targetWidths[i] - startW) * f).toInt()
-                val label = dockTabLabels[i]
-                val llp = label.layoutParams as LayoutParams
-                val from = labelStartWidths[i]
-                val to = if (selected) labelFull[i] else 0f
-                llp.width = (from + (to - from) * clamped).toInt()
-                llp.marginStart = ((from + (to - from) * clamped) /
-                    (labelFull[i].coerceAtLeast(1f)) * 8f * density).toInt()
-                label.visibility =
-                    if (llp.width > 0 || selected) View.VISIBLE else View.GONE
-                label.alpha = if (selected) clamped else 1f - clamped
-                tab.background?.alpha =
-                    if (selected) (255 * clamped).toInt() else (255 * (1f - clamped)).toInt()
-            }
-            row?.requestLayout()
-        }
-        // Backgrounds: selected gets the pill (fades in), previously
-        // selected keeps its pill while it fades out.
+        dockLabelFullWidths = widths
+        return widths
+    }
+
+    private fun applyDockColours(position: Float) {
+        val onSelected = MaterialColors.getColor(
+            this, com.google.android.material.R.attr.colorOnSecondaryContainer
+        )
+        val onSurfaceVariant = MaterialColors.getColor(
+            this, com.google.android.material.R.attr.colorOnSurfaceVariant
+        )
         dockTabs.forEachIndexed { i, tab ->
-            if (i == index && tab.background == null) {
-                tab.background = AppCompatResources.getDrawable(
-                    context, R.drawable.bg_dock_tab_selected
-                )?.constantState?.newDrawable()
-            }
-            val label = dockTabLabels[i]
-            label.setTextColor(if (i == index) onSelected else onSurfaceVariant)
-            (tab.getChildAt(0) as? ImageView)?.setColorFilter(
-                if (i == index) onSelected else onSurfaceVariant
-            )
+            val frac = (1f - kotlin.math.abs(position - i)).coerceIn(0f, 1f)
+            val colour = ColorUtils.blendARGB(onSurfaceVariant, onSelected, frac)
+            dockTabLabels[i].setTextColor(colour)
+            (tab.getChildAt(0) as? ImageView)?.setColorFilter(colour)
         }
-        if (!animate || row == null || row.width == 0) {
-            dockTabs.forEachIndexed { i, tab ->
-                val lp = tab.layoutParams as LayoutParams
-                lp.width = 0
-                lp.weight = targets[i]
-                tab.background?.alpha = 255
-                if (i != index) tab.background = null
-                val label = dockTabLabels[i]
-                val llp = label.layoutParams as LayoutParams
-                llp.width = if (i == index) labelFull[i].toInt() else 0
-                llp.marginStart = if (i == index) (8f * density).toInt() else 0
-                label.visibility = if (i == index) View.VISIBLE else View.GONE
-                label.alpha = 1f
-            }
-            row?.requestLayout()
-            return
-        }
+    }
+
+    /**
+     * Mock behaviour, driven by the float position: the tab
+     * nearest the position stretches toward twice the width,
+     * its label grows from max-width 0 with margin and alpha
+     * in sync, and the pill alpha cross-fades. Works the
+     * same mid-animation and mid-drag.
+     */
+    private fun applyDockVisuals(position: Float) {
+        val row = dockTabRow
+        if (row.width == 0) return
+        val density = resources.displayMetrics.density
+        val labelFull = dockLabelWidths()
         val margins = dockTabs.sumOf {
             val lp = it.layoutParams as LayoutParams
             lp.marginStart + lp.marginEnd
         }
         val available = row.width - row.paddingStart - row.paddingEnd - margins
-        val totalWeight = targets.sum()
-        startWidths = dockTabs.map { it.width.toFloat() }
-        targetWidths = targets.map { available * it / totalWeight }
-        labelStartWidths = dockTabLabels.mapIndexed { i, label ->
-            val w = (label.layoutParams as LayoutParams).width
-            when {
-                w >= 0 -> w.toFloat()
-                label.visibility == View.VISIBLE -> labelFull[i]
-                else -> 0f
-            }
+        val fracs = dockTabs.indices.map {
+            (1f - kotlin.math.abs(position - it)).coerceIn(0f, 1f)
         }
-        // Material 3 Expressive spring motion (mock timing was
-        // 350ms cubic-bezier(0.2,0,0,1); spring gives the same
-        // settle feel with a slight overshoot).
-        val holder = androidx.dynamicanimation.animation.FloatValueHolder(0f)
-        dockTabSpring = androidx.dynamicanimation.animation.SpringAnimation(holder).apply {
-            spring = androidx.dynamicanimation.animation.SpringForce(1f).apply {
-                stiffness = 380f
-                dampingRatio = 0.78f
-            }
-            addUpdateListener { _, value, _ -> applyFrame(value) }
-            addEndListener { _, _, _, _ ->
-                dockTabs.forEachIndexed { i, tab ->
-                    val lp = tab.layoutParams as LayoutParams
-                    lp.width = 0
-                    lp.weight = targets[i]
-                    if (i != index) tab.background = null
-                    else tab.background?.alpha = 255
-                    val label = dockTabLabels[i]
-                    label.alpha = 1f
-                    if (i != index) label.visibility = View.GONE
-                }
-                row.requestLayout()
-            }
-            start()
+        val weights = fracs.map { 1f + it }
+        val totalWeight = weights.sum()
+        dockTabs.forEachIndexed { i, tab ->
+            val frac = fracs[i]
+            val lp = tab.layoutParams as LayoutParams
+            lp.weight = 0f
+            lp.width = (available * weights[i] / totalWeight).toInt()
+            tab.background?.alpha = (255f * frac).toInt()
+            val label = dockTabLabels[i]
+            val llp = label.layoutParams as LayoutParams
+            llp.width = (labelFull[i] * frac).toInt()
+            llp.marginStart = (8f * density * frac).toInt()
+            label.visibility = if (frac > 0.01f) View.VISIBLE else View.GONE
+            label.alpha = frac
         }
+        applyDockColours(position)
+        row.requestLayout()
     }
-
-    private var startWidths: List<Float> = listOf(0f, 0f, 0f)
-    private var targetWidths: List<Float> = listOf(0f, 0f, 0f)
-    private var labelStartWidths: List<Float> = listOf(0f, 0f, 0f)
 }

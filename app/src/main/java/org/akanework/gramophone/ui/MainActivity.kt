@@ -729,14 +729,39 @@ class MainActivity : BaseActivity() {
      * always lands on a top-level page.
      */
     fun selectDockTab(index: Int) {
+        beginDockInteraction()
+        val tabs = supportFragmentManager.findFragmentById(R.id.container)
+            as? MainTabsFragment
+        tabs?.markSelected(index)
+        val dock = findViewById<PreviewBottomSheet>(R.id.preview_player)
+        if (dock != null) {
+            // The dock animation drives the pages with it.
+            dock.applyDockTabState(index)
+        } else {
+            tabs?.selectTab(index)
+        }
+    }
+
+    /** Mod (dock swipe): dock use always lands on a top page. */
+    fun beginDockInteraction() {
         if (supportFragmentManager.backStackEntryCount > 0)
             supportFragmentManager.popBackStackImmediate(
                 null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE
             )
+    }
+
+    /** Mod (dock swipe): pages follow the dock position. */
+    fun setDockPagePosition(position: Float, settle: Boolean) {
         (supportFragmentManager.findFragmentById(R.id.container) as? MainTabsFragment)
-            ?.selectTab(index)
-        findViewById<PreviewBottomSheet>(R.id.preview_player)
-            ?.applyDockTabState(index)
+            ?.setPagePosition(position, settle)
+    }
+
+    /** Mod (dock swipe): animation/drag came to rest on a tab. */
+    fun onDockTabSettled(index: Int) {
+        val tabs = supportFragmentManager.findFragmentById(R.id.container)
+            as? MainTabsFragment
+        tabs?.markSelected(index)
+        tabs?.setPagePosition(index.toFloat(), settle = true)
     }
 
     override fun onSearchRequested(searchEvent: SearchEvent?): Boolean {

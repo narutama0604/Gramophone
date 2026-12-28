@@ -23,17 +23,32 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.commit
+import androidx.fragment.app.commitNowAllowingStateLoss
 import org.akanework.gramophone.R
+import kotlin.math.abs
 
 /**
- * Mod (home redesign): root fragment hosting the three dock
- * pages - Home (shelves), Search, and Library (the previous
- * tabbed ViewPagerFragment). Pages are kept alive and shown /
- * hidden so scroll positions and search text survive switching.
+ * Mod (home redesign + dock swipe): root fragment hosting the
+ * three dock pages - Home (shelves), Search, and Library (the
+ * previous tabbed ViewPagerFragment).
+ *
+ * Pages sit side by side and are positioned by a float page
+ * position (0 = home, 1 = search, 2 = library) driven from the
+ * dock: dragging or animating the dock tabs slides the pages
+ * with the finger. Pages are kept alive so scroll positions
+ * and search text survive switching; a page is only shown
+ * (fragment show + container visible) while it is on screen
+ * or sliding through, and hidden again once settled, which
+ * preserves the old hide/show side effects (keyboard, shelf
+ * refresh, player visibility).
  */
 class MainTabsFragment : BaseFragment(true) {
 
-    private var selectedTab: Int = TAB_HOME
+    var selectedTab: Int = TAB_HOME
+        private set
+
+    private var pagePosition: Float = TAB_HOME.toFloat()
+    private val shownPages = mutableSetOf<Int>()
 
     private val containerIds = listOf(
         R.id.main_tab_home, R.id.main_tab_search, R.id.main_tab_library
@@ -53,10 +68,20 @@ class MainTabsFragment : BaseFragment(true) {
                 add(R.id.main_tab_library, ViewPagerFragment(), TAG_LIBRARY)
             }
             childFragmentManager.executePendingTransactions()
-            selectTab(TAB_HOME)
         } else {
             selectedTab = savedInstanceState.getInt(STATE_TAB, TAB_HOME)
+            // Fragments are restored by the manager; their shown
+            // state is unknown here, so force a resync below.
+            shownPages.clear()
+            shownPages.addAll(tags.indices)
+        }
+        root.post {
             selectTab(selectedTab)
+            // Keep the dock in sync after restore / returning
+            // from a pushed sub-page.
+            activity?.findViewById<org.akanework.gramophone.ui.components.PreviewBottomSheet>(
+                R.id.preview_player
+            )?.applyDockTabState(selectedTab, animate = false)
         }
         return root
     }
@@ -66,18 +91,62 @@ class MainTabsFragment : BaseFragment(true) {
         outState.putInt(STATE_TAB, selectedTab)
     }
 
+    /** Instant switch (init / restore / no dock available). */
     fun selectTab(index: Int) {
+        markSelected(index)
+        setPagePosition(index.toFloat(), settle = true)
+    }
+
+    /**
+     * Record which tab is the destination. Search uses this to
+     * decide whether the keyboard belongs on screen; it must not
+     * pop up while the search page is merely sliding through.
+     */
+    fun markSelected(index: Int) {
         selectedTab = index
-        val fm = childFragmentManager
-        fm.commit {
-            tags.forEachIndexed { i, tag ->
-                val frag: Fragment = fm.findFragmentByTag(tag) ?: return@forEachIndexed
-                if (i == index) show(frag) else hide(frag)
-            }
+        val search = childFragmentManager.findFragmentByTag(TAG_SEARCH)
+            as? SearchFragment
+        search?.onDockSelectionChanged(index == TAB_SEARCH)
+    }
+
+    /**
+     * Position pages for dock position [pos]. With [settle] the
+     * position is an exact tab and off-screen pages are hidden.
+     */
+    fun setPagePosition(pos: Float, settle: Boolean = false) {
+        pagePosition = pos
+        val root = view ?: return
+        val width = root.width
+        if (width == 0) {
+            root.post { setPagePosition(pagePosition, settle) }
+            return
         }
-        containerIds.forEachIndexed { i, id ->
-            view?.findViewById<View>(id)?.visibility =
-                if (i == index) View.VISIBLE else View.GONE
+        val fm = childFragmentManager
+        tags.forEachIndexed { i, tag ->
+            val container = root.findViewById<View>(containerIds[i]) ?: return@forEachIndexed
+            val distance = abs(i - pos)
+            val onScreen = distance < 1f
+            if (onScreen && i !in shownPages) {
+                shownPages.add(i)
+                container.visibility = View.VISIBLE
+                val frag: Fragment? = fm.findFragmentByTag(tag)
+                if (frag != null && frag.isHidden) {
+                    fm.commitNowAllowingStateLoss { show(frag) }
+                }
+            } else if (!onScreen && i in shownPages) {
+                shownPages.remove(i)
+                val frag: Fragment? = fm.findFragmentByTag(tag)
+                if (frag != null && !frag.isHidden) {
+                    fm.commitNowAllowingStateLoss { hide(frag) }
+                }
+                container.visibility = View.GONE
+            }
+            if (onScreen) {
+                container.translationX = (i - pos) * width
+                // The page closest to settled draws on top, so the
+                // slight overshoot overlap looks right both ways.
+                container.translationZ = (1f - distance).coerceAtLeast(0f)
+            }
         }
     }
 

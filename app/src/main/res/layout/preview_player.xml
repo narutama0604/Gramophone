@@ -108,7 +108,7 @@
             app:tooltipText="@string/skip_next" />
     </LinearLayout>
 
-    <LinearLayout
+    <org.akanework.gramophone.ui.components.DockTabRow
         android:id="@+id/dock_tab_row"
         android:layout_width="match_parent"
         android:layout_height="64dp"
@@ -200,5 +200,5 @@
                 android:textStyle="bold"
                 android:visibility="gone" />
         </LinearLayout>
-    </LinearLayout>
+    </org.akanework.gramophone.ui.components.DockTabRow>
 </merge>
