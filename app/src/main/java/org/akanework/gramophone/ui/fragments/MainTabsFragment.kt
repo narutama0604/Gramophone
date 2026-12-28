@@ -23,7 +23,6 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.commit
-import androidx.fragment.app.commitNowAllowingStateLoss
 import org.akanework.gramophone.R
 import kotlin.math.abs
 
@@ -131,13 +130,13 @@ class MainTabsFragment : BaseFragment(true) {
                 container.visibility = View.VISIBLE
                 val frag: Fragment? = fm.findFragmentByTag(tag)
                 if (frag != null && frag.isHidden) {
-                    fm.commitNowAllowingStateLoss { show(frag) }
+                    fm.beginTransaction().show(frag).commitNowAllowingStateLoss()
                 }
             } else if (!onScreen && i in shownPages) {
                 shownPages.remove(i)
                 val frag: Fragment? = fm.findFragmentByTag(tag)
                 if (frag != null && !frag.isHidden) {
-                    fm.commitNowAllowingStateLoss { hide(frag) }
+                    fm.beginTransaction().hide(frag).commitNowAllowingStateLoss()
                 }
                 container.visibility = View.GONE
             }
