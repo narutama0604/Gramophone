@@ -19,9 +19,7 @@ package org.akanework.gramophone.ui.components
 
 import android.content.Context
 import android.util.AttributeSet
-import android.animation.ValueAnimator
 import android.view.View
-import android.view.animation.PathInterpolator
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -60,7 +58,7 @@ class PreviewBottomSheet(
     // Mod (home redesign): dock tabs (home / search / library).
     private val dockTabs: List<LinearLayout>
     private val dockTabLabels: List<TextView>
-    private var dockTabAnimator: ValueAnimator? = null
+    private var dockTabSpring: androidx.dynamicanimation.animation.SpringAnimation? = null
     constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int) :
             this(context, attrs, defStyleAttr, 0)
 
@@ -103,6 +101,11 @@ class PreviewBottomSheet(
         findViewById<View>(R.id.dock_mini_row).setOnClickListener {
             if ((instance?.mediaItemCount ?: 0) > 0)
                 activity.playerBottomSheet.open()
+        }
+        // LayoutTransition would fight the tab stretch animation.
+        layoutTransition = null
+        findViewById<View>(R.id.dock_tab_row).let {
+            (it as? android.view.ViewGroup)?.layoutTransition = null
         }
         applyDockTabState(0, animate = false)
 
@@ -163,48 +166,124 @@ class PreviewBottomSheet(
      * (EB mock). Colours come from Material You theme attrs.
      */
     fun applyDockTabState(index: Int, animate: Boolean = true) {
-        val selectedBg = AppCompatResources.getDrawable(
-            context, R.drawable.bg_dock_tab_selected
-        )
         val onSelected = MaterialColors.getColor(
             this, com.google.android.material.R.attr.colorOnSecondaryContainer
         )
         val onSurfaceVariant = MaterialColors.getColor(
             this, com.google.android.material.R.attr.colorOnSurfaceVariant
         )
+        dockTabSpring?.cancel()
+        val targets = dockTabs.indices.map { if (it == index) 2f else 1f }
+        val row = dockTabs.first().parent as? View
+        val density = resources.displayMetrics.density
+        // EB mock: label max-width 0 -> 90px and margin-left 0 -> 8px
+        // transition together with the tab flex, background colour
+        // included. Measure each label's natural width up front.
+        val labelFull = dockTabLabels.map { label ->
+            label.measure(
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            label.measuredWidth.toFloat()
+        }
+        fun applyFrame(f: Float) {
+            val clamped = f.coerceIn(0f, 1f)
+            dockTabs.forEachIndexed { i, tab ->
+                val selected = i == index
+                val lp = tab.layoutParams as LayoutParams
+                val startW = startWidths[i]
+                lp.weight = 0f
+                lp.width = (startW + (targetWidths[i] - startW) * f).toInt()
+                val label = dockTabLabels[i]
+                val llp = label.layoutParams as LayoutParams
+                val from = labelStartWidths[i]
+                val to = if (selected) labelFull[i] else 0f
+                llp.width = (from + (to - from) * clamped).toInt()
+                llp.marginStart = ((from + (to - from) * clamped) /
+                    (labelFull[i].coerceAtLeast(1f)) * 8f * density).toInt()
+                label.visibility =
+                    if (llp.width > 0 || selected) View.VISIBLE else View.GONE
+                label.alpha = if (selected) clamped else 1f - clamped
+                tab.background?.alpha =
+                    if (selected) (255 * clamped).toInt() else (255 * (1f - clamped)).toInt()
+            }
+            row?.requestLayout()
+        }
+        // Backgrounds: selected gets the pill (fades in), previously
+        // selected keeps its pill while it fades out.
         dockTabs.forEachIndexed { i, tab ->
-            val selected = i == index
-            tab.background = if (selected) selectedBg?.constantState?.newDrawable() else null
-            dockTabLabels[i].visibility = if (selected) View.VISIBLE else View.GONE
-            dockTabLabels[i].setTextColor(if (selected) onSelected else onSurfaceVariant)
+            if (i == index && tab.background == null) {
+                tab.background = AppCompatResources.getDrawable(
+                    context, R.drawable.bg_dock_tab_selected
+                )?.constantState?.newDrawable()
+            }
+            val label = dockTabLabels[i]
+            label.setTextColor(if (i == index) onSelected else onSurfaceVariant)
             (tab.getChildAt(0) as? ImageView)?.setColorFilter(
-                if (selected) onSelected else onSurfaceVariant
+                if (i == index) onSelected else onSurfaceVariant
             )
         }
-        dockTabAnimator?.cancel()
-        val starts = dockTabs.map {
-            (it.layoutParams as LayoutParams).weight
-        }
-        val targets = dockTabs.indices.map { if (it == index) 2f else 1f }
-        if (!animate) {
+        if (!animate || row == null || row.width == 0) {
             dockTabs.forEachIndexed { i, tab ->
-                (tab.layoutParams as LayoutParams).weight = targets[i]
+                val lp = tab.layoutParams as LayoutParams
+                lp.width = 0
+                lp.weight = targets[i]
+                tab.background?.alpha = 255
+                if (i != index) tab.background = null
+                val label = dockTabLabels[i]
+                val llp = label.layoutParams as LayoutParams
+                llp.width = if (i == index) labelFull[i].toInt() else 0
+                llp.marginStart = if (i == index) (8f * density).toInt() else 0
+                label.visibility = if (i == index) View.VISIBLE else View.GONE
+                label.alpha = 1f
             }
-            requestLayout()
+            row?.requestLayout()
             return
         }
-        dockTabAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 350L
-            interpolator = PathInterpolator(0.2f, 0f, 0f, 1f)
-            addUpdateListener { anim ->
-                val f = anim.animatedValue as Float
+        val margins = dockTabs.sumOf {
+            val lp = it.layoutParams as LayoutParams
+            lp.marginStart + lp.marginEnd
+        }
+        val available = row.width - row.paddingStart - row.paddingEnd - margins
+        val totalWeight = targets.sum()
+        startWidths = dockTabs.map { it.width.toFloat() }
+        targetWidths = targets.map { available * it / totalWeight }
+        labelStartWidths = dockTabLabels.mapIndexed { i, label ->
+            val w = (label.layoutParams as LayoutParams).width
+            when {
+                w >= 0 -> w.toFloat()
+                label.visibility == View.VISIBLE -> labelFull[i]
+                else -> 0f
+            }
+        }
+        // Material 3 Expressive spring motion (mock timing was
+        // 350ms cubic-bezier(0.2,0,0,1); spring gives the same
+        // settle feel with a slight overshoot).
+        val holder = androidx.dynamicanimation.animation.FloatValueHolder(0f)
+        dockTabSpring = androidx.dynamicanimation.animation.SpringAnimation(holder).apply {
+            spring = androidx.dynamicanimation.animation.SpringForce(1f).apply {
+                stiffness = 380f
+                dampingRatio = 0.78f
+            }
+            addUpdateListener { _, value, _ -> applyFrame(value) }
+            addEndListener { _, _, _, _ ->
                 dockTabs.forEachIndexed { i, tab ->
-                    (tab.layoutParams as LayoutParams).weight =
-                        starts[i] + (targets[i] - starts[i]) * f
+                    val lp = tab.layoutParams as LayoutParams
+                    lp.width = 0
+                    lp.weight = targets[i]
+                    if (i != index) tab.background = null
+                    else tab.background?.alpha = 255
+                    val label = dockTabLabels[i]
+                    label.alpha = 1f
+                    if (i != index) label.visibility = View.GONE
                 }
-                requestLayout()
+                row.requestLayout()
             }
             start()
         }
     }
+
+    private var startWidths: List<Float> = listOf(0f, 0f, 0f)
+    private var targetWidths: List<Float> = listOf(0f, 0f, 0f)
+    private var labelStartWidths: List<Float> = listOf(0f, 0f, 0f)
 }
