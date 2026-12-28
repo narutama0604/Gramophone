@@ -946,7 +946,19 @@ class FullBottomSheet
                 if (handled)
                     return true
             } else if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                // Mod (lyrics touch fix): forward touches landing on
+                // the transformed bottom controls directly, the same
+                // way header views are forwarded. The lyrics overlay
+                // sits above the full player in z-order and the
+                // controls are moved by translation, so normal
+                // dispatch never reliably reached them on device
+                // (only the slider, which disallows interception,
+                // worked). Direct forwarding bypasses both.
                 for (view in listOf(
+                    bottomSheetFullPreviousButton, bottomSheetFullControllerButton,
+                    bottomSheetFullNextButton, bottomSheetSliderFrame,
+                    bottomSheetLyricButton, bottomSheetTimerButton,
+                    bottomSheetPlaybackSpeedButton, bottomSheetPlaylistButton,
                     bottomSheetFavoriteButton, bottomSheetFullTitle, bottomSheetFullSubtitle
                 )) {
                     if (isPointInHeaderView(view, event.x, event.y) &&
